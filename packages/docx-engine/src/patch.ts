@@ -1,5 +1,10 @@
 import JSZip from 'jszip'
-import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
+import {
+  applyLinkFieldEdits,
+  pictureLinkToken,
+  resolvePictureLinkTokens,
+  withPictureLink,
+} from './link-fields'
 import { bindUnboundPrefixes, ignorePrefix, rootNamespaces } from './xml-namespaces'
 import { maxDrawingId, regroupDrawings, type DrawingGroup } from './group-drawings'
 import {
@@ -805,7 +810,7 @@ function replaceAbstractNumLevel(
   )
   let body = abs[0]
   const existing = lvlRe.exec(body)?.[0]
-  if (existing) body = body.replace(existing, mergeLevelXml(existing, level, ilvl))
+  if (existing) body = body.replace(existing, () => mergeLevelXml(existing, level, ilvl))
   else {
     const lvlXml = customLevelXml(level, ilvl)
     const later = new RegExp(`<w:lvl [^>]*w:ilvl="(\\d)"`, 'g')
@@ -818,7 +823,7 @@ function replaceAbstractNumLevel(
     }
     body = body.slice(0, insertAt) + lvlXml + body.slice(insertAt)
   }
-  return xml.replace(abs[0], body)
+  return xml.replace(abs[0], () => body)
 }
 
 /**
@@ -1157,12 +1162,14 @@ export async function saveDocx(
   )
   const styleUpserts = [...(options.styleUpserts ?? []), ...headingUpserts, ...hfUpserts]
 
-  // Pre-rendered xml blocks (a rebuilt table's model xml) carry bookmark ids an
-  // editor-side allocator minted above the original document's: seed past those
-  // too, or a generated paragraph's bookmark would collide with one of them.
+  // A rebuilt table or pasted numbering field can already own bookmark IDs
+  // above the original document's. Reserve them before generating new bookmarks.
   const preRenderedXml = finalBlocks
-    .filter((b) => b.kind === 'xml')
-    .map((b) => b.xml)
+    .flatMap((b) => {
+      if (b.kind === 'xml') return b.xml
+      if (b.kind === 'generated') return b.block.runs.flatMap((r) => r.mathTypeFieldXml ?? [])
+      return []
+    })
     .join('')
   const genCtx = {
     headingStyleIds,
@@ -1561,21 +1568,24 @@ export async function saveDocx(
     }
     const linked = resolvePictureLinkTokens(xml, () => '') !== xml
     if (!linked && !xml.includes(NEW_PICTURE_TOKEN_PREFIX)) return xml
-    const relsPath = partPath.replace(/^word\/([^/]+)$/, 'word/_rels/$1.rels')
+    const relsPath = partPath.replace(/([^/]+)$/, '_rels/$1.rels')
     let relsXml =
       hfRelsOut.get(relsPath) ??
       (await zip.file(relsPath)?.async('string')) ??
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
+    relsXml = relsXml.replace(/<Relationships\b([^>]*)\/>/, '<Relationships$1></Relationships>')
     const rIds = new Map<string, string>()
     const docPrIds = new Map<string, number>()
+    // a Target resolves against the part's folder, and media sits under word/
+    const up = '../'.repeat(Math.max(0, partPath.split('/').length - 2))
     const relate = (key: string, mediaPath: string): string => {
       let rId = rIds.get(key)
       if (rId === undefined) {
         rId = nextFreeRelId(relsXml)
         relsXml = relsXml.replace(
           '</Relationships>',
-          `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${mediaPath.replace(/^word\//, '')}"/></Relationships>`,
+          `<Relationship Id="${rId}" Type="${IMAGE_REL_TYPE}" Target="${up}${mediaPath.replace(/^word\//, '')}"/></Relationships>`,
         )
         rIds.set(key, rId)
       }
@@ -1628,7 +1638,9 @@ export async function saveDocx(
       originalXml && hf.pictureEdits
         ? patchHfPicturesXml(originalXml, hf.pictureEdits)
         : originalXml
-    const base = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
+    const linked = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
+    const base =
+      linked && hf.linkFieldEdits ? applyLinkFieldEdits(linked, hf.linkFieldEdits) : linked
     if (base && (hf.pictureOnly || hf.keepContent)) return base
     return headerFooterPartXml(kind, hf, undefined, base, options.pageCount)
   }
@@ -4177,7 +4189,7 @@ export function retargetImageBlip(xml: string, rId: string, svgRId?: string): st
   else if (/r:link="/.test(tag)) tag = tag.replace(/r:link="[^"]*"/, `r:embed="${rId}"`)
   else tag = tag.replace(/<a:blip\b/, `<a:blip r:embed="${rId}"`)
   const out = (xml.slice(0, blip.index) + tag + xml.slice(blip.index + blip[0].length))
-    .replace(/<a:srcRect\b[^>]*\/>/, '')
+    .replace(/<a:srcRect\b[^>]*?(?:\/>|>\s*<\/a:srcRect>)/, '')
     // A non-default fill window would clip the swapped bytes the same way a
     // crop would — reset it (the editor clears its imageFillRect in step)
     .replace(/<a:fillRect\b[^>]+\/>/, '<a:fillRect/>')

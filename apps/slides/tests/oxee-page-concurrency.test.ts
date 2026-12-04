@@ -19,7 +19,6 @@ function measure(oxee?: { concurrency: number; references: boolean }, failures: 
     applySlide: () => {},
     applyDeck: () => {},
     fitWidthPx: 1280,
-    retryBackoffMs: 0,
     ...(oxee ? { pageConcurrency: () => oxee.concurrency, pageReferences: () => oxee.references } : {}),
     landGeneratedPages: async (markers, mode = 'replace', _deckName?: string, insertAt?: number) => {
       if (mode === 'insert_at') {
@@ -81,12 +80,12 @@ describe('generate_deck on Oxeegen: one page at a time, with references', () => 
     ])
   })
 
-  it('a page that failed is retried later with the pages before it that succeeded', async () => {
-    // page 2 fails both inline attempts, so it is regenerated in the retry round after page 3
-    const m = measure({ concurrency: 1, references: true }, { 2: 2 })
+  it('a page that failed is left out of the references of the pages after it', async () => {
+    // the page loop owns a page's requests: a page that still fails is reported, not asked again
+    const m = measure({ concurrency: 1, references: true }, { 2: 1 })
     await createSlidesSkill(m.access).executeTool(deckCall(3))
-    expect(m.pages()).toBe(3)
-    expect(m.seen.filter((s) => s.page === 2).at(-1)).toEqual({ page: 2, refs: [1] })
+    expect(m.pages()).toBe(2)
+    expect(m.seen.filter((s) => s.page === 2)).toEqual([{ page: 2, refs: [1] }])
     expect(m.seen.find((s) => s.page === 3)).toEqual({ page: 3, refs: [1] })
   })
 

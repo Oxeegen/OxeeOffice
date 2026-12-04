@@ -79,6 +79,7 @@ import {
   formatHeadlessEnvelope,
   headlessExitCode,
   parseHeadlessExportArgv,
+  isHiddenExportPath,
   setHeadlessMode,
   type HeadlessArgvParse,
   showOpenDialogWithMemory,
@@ -110,10 +111,16 @@ import {
 } from './app-settings'
 import { OPEN_DOCUMENTS_FILE, clearOpenDocuments, publishOpenDocuments } from './open-documents'
 import {
+  consumeLastSessionPlan,
   LAST_SESSION_DOCUMENTS_KEY,
+  LAST_SESSION_RESTORE_IN_FLIGHT_KEY,
+  LAST_SESSION_RESTORE_FAILURES_KEY,
   RESTORE_LAST_SESSION_KEY,
-  launchPathsWithLastSession,
   restoreLastSessionEnabled,
+  scheduleRestoreRelease,
+  watchRestoreLoadSignals,
+  type LastSessionConsumption,
+  type RestoreRelease,
 } from './last-session'
 import { startControlServer, type ControlServer } from './control-server'
 import { controlHandler } from './control-handlers'
@@ -179,6 +186,7 @@ import {
   registerDocsIpc,
   exportDocsHeadless,
   setDocsExtraFileMenuItems,
+  setDocsMenuDecorator,
   setDocsMenuGate,
   setDocsShellHooks,
   createAiDocument,
@@ -246,8 +254,10 @@ import {
   readSlidesRecentFiles,
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
+  setSlidesNewDeckHook,
   setSlidesExtraFileMenuItems,
   setSlidesOpenedHook,
+  setSlidesFileMovedHook,
   setSlidesHostWindowHook,
   setSlidesShellWindow,
   setSlidesShowBleed,
@@ -266,8 +276,10 @@ import {
   setPdfSaveAsInFlight,
 } from '../../../pdf/src/main/pdf-main'
 import { PDF_CHANNELS } from '../../../pdf/src/shared/ipc'
-import { convertPdfFileToDocxLocalWithPrompt, PdfLoadError } from './pdf2docx-local'
+import { convertPdfFileToDocxLocalWithPrompt, ensurePdfium, PdfLoadError } from './pdf2docx-local'
 import { convertPdfFileToPptxLocalWithPrompt } from './pdf2pptx-local'
+import { renderObjectPreview, type ObjectPreviewDeps } from './object-preview'
+import { extract as pdfExtract } from '../../../../packages/pdf2docx/src'
 import { convertPdfFileToXlsxLocalWithPrompt } from './pdf2xlsx-local'
 import { closePdfPasswordDialog, promptPdfPassword } from './pdf-password-dialog'
 import {
@@ -565,11 +577,41 @@ configureSheetsRuntime({
   // creation flow, like the pdf app below.
   createDocument: createAiDocument,
 })
+const OBJECT_PREVIEW_TIMEOUT_MS = 45_000
+const objectPreviewDeps: ObjectPreviewDeps = {
+  exportPdf: (module, input, outPath) =>
+    module === 'docs'
+      ? exportDocsHeadless(input, outPath, 'pdf', OBJECT_PREVIEW_TIMEOUT_MS)
+      : module === 'sheets'
+        ? exportSheetsPdfHeadless(input, outPath, OBJECT_PREVIEW_TIMEOUT_MS)
+        : exportSlidesPdfHeadless(input, outPath, OBJECT_PREVIEW_TIMEOUT_MS),
+  firstPage: async (pdf, scale) => {
+    const pdfium = await ensurePdfium()
+    const drawn = pdfExtract.withPdfDocument(pdfium, pdf, (doc) => {
+      const page = pdfium._FPDF_LoadPage(doc, 0)
+      if (!page) return null
+      try {
+        return pdfExtract.renderPagePng(pdfium, page, scale)
+      } finally {
+        pdfium._FPDF_ClosePage(page)
+      }
+    })
+    if (!drawn) return null
+    const image = nativeImage.createFromBuffer(Buffer.from(drawn.data))
+    return { pixels: image.toBitmap(), ...image.getSize() }
+  },
+  toPng: (page, rect) =>
+    nativeImage
+      .createFromBitmap(Buffer.from(page.pixels), { width: page.width, height: page.height })
+      .crop(rect)
+      .toPNG(),
+}
 configureSlidesRuntime({
   preloadPath: join(SLIDES_OUT, 'preload', 'index.js'),
   rendererDevUrl: process.env.SLIDES_RENDERER_URL,
   rendererFilePath: join(SLIDES_OUT, 'renderer', 'index.html'),
   openGeneratedPath: (path) => openGeneratedDocument(path),
+  renderObjectPreview: (bytes, ext) => renderObjectPreview(bytes, ext, objectPreviewDeps),
 })
 configurePdfRuntime({
   preloadPath: join(PDF_OUT, 'preload', 'index.js'),
@@ -4516,19 +4558,23 @@ function createShellWindow(): void {
     if (focused && focused !== win) focused.close()
     else manager.closeActiveTab()
   })
+  setSlidesNewDeckHook(() => newSlideTab())
   // When ⌘O opens a file inside a tab, sync the tab title/path (used for de-dup by path) and record it as recent.
   // The first save / save-as fires this too, so applyPendingDir also runs here.
   setSheetsWorkbookOpenedHook((wc, path) => {
+    if (isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
   })
   setSlidesOpenedHook((wc, path) => {
+    if (isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingDir(wc.id, path)
   })
+  setSlidesFileMovedHook(afterFileMoved)
   // docs' save-as / silent first save lands on a new path → sync the tab title too
   setDocsFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
@@ -4540,6 +4586,7 @@ function createShellWindow(): void {
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
+    if (isHiddenExportPath(path)) return
     manager.setTabFileFor(wcId, path)
     detachedSetFileFor(wcId, path)
     recordRecentFile(path)
@@ -4603,6 +4650,9 @@ function createShellWindow(): void {
   win.on('closed', () => {
     if (shellWindow === win) shellWindow = null
     if (tabManager === manager) {
+      // a clean close releases a still-armed restore: it must not count as a
+      // crashed attempt at the next launch
+      pendingRestoreRelease?.flush()
       // the close guard has already settled every unsaved tab, so the tabs left are the session
       if (restoreLastSessionEnabled(readAppSettings(APP_SETTINGS_PATH()))) {
         try {
@@ -4724,6 +4774,7 @@ function openDocumentPath(filePath: string): boolean {
  * overwrite the file we just exported.
  */
 function openGeneratedDocument(filePath: string): boolean {
+  if (isHiddenExportPath(filePath)) return true
   if (tabManager && PDF_RE.test(filePath)) {
     const existing = tabManager.findPdfTabByPath(filePath)
     if (existing) {
@@ -5658,7 +5709,13 @@ function registerHomeIpc(): void {
     // turning it off forgets the stored paths instead of keeping them around
     writeAppSettings(APP_SETTINGS_PATH(), {
       [RESTORE_LAST_SESSION_KEY]: on,
-      ...(on ? {} : { [LAST_SESSION_DOCUMENTS_KEY]: undefined }),
+      ...(on
+        ? {}
+        : {
+            [LAST_SESSION_DOCUMENTS_KEY]: undefined,
+            [LAST_SESSION_RESTORE_IN_FLIGHT_KEY]: undefined,
+            [LAST_SESSION_RESTORE_FAILURES_KEY]: undefined,
+          }),
     })
   })
 
@@ -7292,6 +7349,10 @@ function installBackToHomeItems(): void {
   const inDocs =
     process.platform === 'darwin' ? { ...backToHomeItem, accelerator: undefined } : backToHomeItem
   setDocsExtraFileMenuItems([inDocs])
+  setDocsMenuDecorator(() => {
+    withUserGuide()
+    withViewMenu()
+  })
   setSheetsExtraFileMenuItems([backToHomeItem])
   setSlidesExtraFileMenuItems([backToHomeItem])
 }
@@ -7748,7 +7809,7 @@ app.whenReady().then(async () => {
     })
   }
 
-  openLaunchPaths(consumeLastSessionPaths(pendingLaunchPaths))
+  openWithLastSession(pendingLaunchPaths)
   pendingLaunchPaths = []
   for (const recoverAs of pendingUnsavedNewRecoveries()) void newSheetTab(recoverAs)
 
@@ -7772,27 +7833,81 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length > 0) return
     createShellWindow()
-    openLaunchPaths(consumeLastSessionPaths([]))
+    openWithLastSession([])
   })
 })
 
-/** the last session's documents ahead of the launch paths, forgotten as they are read */
-function consumeLastSessionPaths(launchPaths: readonly string[]): string[] {
+/**
+ * The last session's documents ahead of the launch paths. The restore is
+ * armed while it runs and disarmed once the documents have finished loading
+ * — or once a grace period has passed, whichever comes first (genoffice#2891, review
+ * of genoffice#2905): one crashed launch no longer costs the whole list, but a
+ * document that crashes the app at launch twice in a row still drops it —
+ * the crash-loop guard. The writes straddle the open on purpose: a crash
+ * between them is what the arm records. Excluded folders never reopen
+ * (genoffice#2906).
+ */
+function openWithLastSession(launchPaths: readonly string[]): void {
   const settings = readAppSettings(APP_SETTINGS_PATH())
+  const plan = consumeLastSessionPlan(settings, launchPaths)
   const excluded = readExcludedFolders(settings)
-  const paths = launchPathsWithLastSession(settings, launchPaths).filter(
-    (p) => !isUnderExcludedFolder(p, excluded),
-  )
-  if (settings[LAST_SESSION_DOCUMENTS_KEY] !== undefined) {
-    // consumed before opening: a document that crashes the app during restore
-    // must not be restored again at the next launch
+  const paths = plan.paths.filter((p) => !isUnderExcludedFolder(p, excluded))
+  for (const write of plan.writes) {
     try {
-      writeAppSettings(APP_SETTINGS_PATH(), { [LAST_SESSION_DOCUMENTS_KEY]: undefined })
+      writeAppSettings(APP_SETTINGS_PATH(), write)
     } catch (err) {
-      console.warn('[shell] could not clear the session documents:', err)
+      console.warn('[shell] could not update the session restore state:', err)
     }
   }
-  return paths
+  if (plan.dropped)
+    console.warn(
+      '[shell] the session restore crashed twice in a row; the saved document list was dropped',
+    )
+  const knownTabs = new Set((tabManager?.list() ?? []).map((tab) => tab.id))
+  openLaunchPaths(paths)
+  disarmOnceRestoredLoaded(plan, knownTabs)
+}
+
+// the pending disarm of the launch restore; flushed on a clean close so a quit
+// inside the grace period does not count as a crashed restore attempt
+let pendingRestoreRelease: RestoreRelease | null = null
+
+/**
+ * Disarm the restore only once the restored documents have actually finished
+ * loading — or once the app has survived the grace period, whichever comes
+ * first (review of genoffice#2905). `openLaunchPaths` merely creates the tabs; the
+ * documents load asynchronously afterwards, so disarming in the same tick
+ * would let a document that crashes the app mid-load be restored again on
+ * every launch, forever. Each tab this launch created carries the
+ * per-document signal (its webContents finishing or failing the load, or its
+ * renderer going away); a document opened into an already-open tab has no
+ * fresh load, so the grace timer bounds the wait for those and for any
+ * signal that never arrives.
+ */
+function disarmOnceRestoredLoaded(
+  plan: LastSessionConsumption,
+  knownTabs: ReadonlySet<string>,
+): void {
+  const completedWrite = plan.completedWrite
+  if (!completedWrite) return
+  const created = (tabManager?.list() ?? []).map((tab) => tab.id).filter((id) => !knownTabs.has(id))
+  const release = scheduleRestoreRelease({
+    write: () => {
+      pendingRestoreRelease = null
+      try {
+        writeAppSettings(APP_SETTINGS_PATH(), completedWrite)
+      } catch (err) {
+        console.warn('[shell] could not disarm the session restore:', err)
+      }
+    },
+    expected: created.length,
+    schedule: (fn, ms) => setTimeout(fn, ms),
+    cancel: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+  })
+  pendingRestoreRelease = release
+  for (const id of created) {
+    watchRestoreLoadSignals(tabManager?.webContentsForTab(id), release)
+  }
 }
 
 app.on('window-all-closed', () => {
@@ -7809,6 +7924,10 @@ app.on('before-quit', () => {
   // release the MCP port synchronously (macOS keeps the process alive after
   // the last window closes, so window-all-closed is not enough)
   stopMcpSync()
+  // a quit path that skips the window 'closed' event must not leave a
+  // still-armed restore behind: it would count as a crashed attempt at the
+  // next launch (review of genoffice#2905). Idempotent with the closed-handler flush.
+  pendingRestoreRelease?.flush()
 })
 
 // after every window has closed, so the shell window's own 'closed' republish cannot revive the file

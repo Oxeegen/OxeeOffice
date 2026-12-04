@@ -358,6 +358,7 @@ function inlineAtomToHtml(node: PmNode, image?: ImageSrcMapper, refs?: ImageRefs
     const source = String(node.attrs?.latex ?? '') || String(node.attrs?.text ?? '')
     return source ? `<formula>${escapeHtml(source)}</formula>` : ''
   }
+  if (node.type === 'docMathTypeField') return escapeHtml(String(node.attrs?.text ?? ''))
   if (node.type === 'docRuby') return escapeHtml(String(node.attrs?.base ?? ''))
   if (node.type === 'docEqLayout') return escapeHtml(eqLayoutText(node.attrs ?? {}))
   return ''
@@ -843,6 +844,8 @@ const REVISION_KIND_LABEL: Record<RevisionRange['kind'], string> = {
   cellMerge: 'table cells merged',
   numberingChange: 'numbering changed',
   sectPrChange: 'section formatting changed',
+  protectedDel: 'deleted (inside protected content)',
+  protectedIns: 'inserted (inside protected content)',
 }
 
 /** flat listing of every pending tracked change; backs the read_revisions tool */
