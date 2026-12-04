@@ -5,6 +5,44 @@ What changed in each OxeeOffice release. Installers are on the
 
 ---
 
+## OxeeOffice 0.14.96 — 2026-12-03
+
+Windows x64, Linux x64
+
+### New in the editors
+
+- **Docs:** the writing view gets a writing font of your choice, placeholder boxes and
+  author colours; documents without heading styles show an inferred outline; gradient
+  fills for text effects; Undo and Redo name the step they undo; Print opens on the page
+  the cursor is on; the reading position stays put after a save; MathType equation
+  numbers and cross-references are kept and converted equations stay editable; captions
+  with chapter numbers explain what they need; Compare Documents is faster.
+- **Sheets:** numbers typed as text follow your decimal and thousands separators, as in
+  Excel; gridlines and double underlines survive a save; every font stays listed.
+- **AI decks (Slides):** each page is checked after it is built and corrected once when
+  text overflows or overlaps; deck fonts are matched to installed or downloadable fonts
+  before pages are measured; a sharper layout check; pictures generated with your own
+  image key show up.
+- **PDF:** in PDFs OxeeOffice writes, two characters drawn with the same glyph copy
+  back as the right character each.
+
+### App
+
+- The list of documents to reopen survives a launch that crashed.
+- OxeeOffice starts even when the Documents folder is unavailable.
+- Security hardening: two rounds of parser and engine fixes (archives, spreadsheets,
+  presentations, PDFs, pictures), and the spreadsheet engine's libraries updated past
+  published advisories.
+
+### Oxeegen AI
+
+AI deck pages are still written one at a time on the model in the picker, with
+reasoning off and each page seeing the pages before it; the new correction round runs
+the same way. Grammar check, synonyms, the reasoning level, Brave search and OpenAI
+`gpt-image-2.5-flare` images are unchanged.
+
+---
+
 ## OxeeOffice 0.13.886 — 2026-11-24
 
 Windows x64, Linux x64
