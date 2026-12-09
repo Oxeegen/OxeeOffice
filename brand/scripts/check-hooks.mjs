@@ -37,10 +37,13 @@ const HOOKS = [
   },
   {
     file: 'apps/shell/src/main/updater.ts',
-    why: 'manual download page + stable-only feed',
+    why: 'manual download page + stable-only feed; an unsigned Mac build updates by hand',
     must: [
       `DOWNLOAD_PAGE_URL = 'https://github.com/${REPO}/releases/latest'`,
       "{ stable: 'latest', beta: 'latest' }",
+      "import { oxeeMacManualText, oxeeMacManualUpdate } from './oxee-mac-update'",
+      "manualDesc: oxeeMacManualUpdate() ? oxeeMacManualText(lang) : tUpd(lang, 'updManual')",
+      'if (oxeeMacManualUpdate()) {',
     ],
   },
   {
@@ -315,7 +318,7 @@ const HOOKS = [
   {
     file: 'apps/shell/tests/updater.test.ts',
     why: 'tests follow the updater hooks',
-    must: [`'https://github.com/${REPO}/releases/latest'`],
+    must: [`'https://github.com/${REPO}/releases/latest'`, "vi.mock('../src/main/oxee-mac-update'"],
   },
   {
     file: 'apps/shell/tests/settings-integrations.test.ts',
@@ -342,6 +345,10 @@ const FORK_FILES = [
   'brand/scripts/make-help-figures.mjs',
   'brand/scripts/help-extra-figures.ts',
   'apps/shell/electron-builder.brand.cjs',
+  'apps/shell/src/main/oxee-mac-update.ts',
+  'brand/scripts/mac-notarize-dmg.cjs',
+  'brand/assets/build/icon.icns',
+  'brand/assets/build/icon-mac.png',
 ]
 
 const problems = []

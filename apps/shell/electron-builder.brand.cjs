@@ -24,6 +24,18 @@ const ROOT = join(__dirname, '..', '..')
 const brandStep = (script, ...args) =>
   execFileSync(process.execPath, [join(ROOT, 'brand', 'scripts', script), ...args], { stdio: 'inherit' })
 
+// macOS (Apple silicon only). Signed with the Developer ID Application
+// certificate when the release job provides one (CSC_LINK / CSC_KEY_PASSWORD),
+// and notarized with an App Store Connect API key (APPLE_API_KEY = path to the
+// .p8, APPLE_API_KEY_ID, APPLE_API_ISSUER). Without them the app is ad-hoc
+// signed, the minimum Apple silicon runs: macOS then asks the user to allow it
+// once (System Settings › Privacy & Security › Open Anyway), and updates are
+// installed by hand, because Squirrel.Mac only installs signed updates (the
+// updater shows the download link instead, see apps/shell/src/main/oxee-mac-update.ts).
+const macSigned = Boolean(process.env.CSC_LINK)
+const macNotarized =
+  macSigned && Boolean(process.env.APPLE_API_KEY && process.env.APPLE_API_KEY_ID && process.env.APPLE_API_ISSUER)
+
 /** @type {import('electron-builder').Configuration} */
 const config = {
   ...upstream,
@@ -66,6 +78,30 @@ const config = {
     shortcutName: brand.productName,
     uninstallDisplayName: brand.productName,
   },
+
+  mac: {
+    ...upstream.mac,
+    // upstream's prompt names GenOffice; Info.plist is written after the renamer ran
+    extendInfo: {
+      ...upstream.mac.extendInfo,
+      NSMicrophoneUsageDescription: `${brand.productName} records your narration when you record a slide show.`,
+    },
+    // ad-hoc signing cannot use the hardened runtime without extra entitlements,
+    // and only notarization needs it
+    ...(macSigned ? {} : { identity: '-', hardenedRuntime: false }),
+    notarize: macNotarized,
+  },
+  dmg: {
+    ...upstream.dmg,
+    artifactName: 'OxeeOffice-${version}-${arch}.${ext}',
+    sign: macSigned,
+  },
+  // the zip (OxeeOffice-<v>-arm64-mac.zip, electron-builder's default name from
+  // productName) is what latest-mac.yml points at; the dmg is for first installs
+  // upstream's step notarizes the dmg with an Apple ID or a keychain profile;
+  // ours uses the App Store Connect API key, and does nothing off macOS
+  afterAllArtifactBuild: (result) =>
+    macNotarized ? require('../../brand/scripts/mac-notarize-dmg.cjs').notarizeDmgs(result) : [],
 
   linux: {
     ...upstream.linux,

@@ -4,6 +4,8 @@ import { app, dialog, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { autoUpdater, CancellationToken } from 'electron-updater'
 import { installResumeDownload } from './update-resume'
+// OxeeOffice brand hook: a Mac build without a Developer ID installs updates by hand
+import { oxeeMacManualText, oxeeMacManualUpdate } from './oxee-mac-update'
 import type { UpdateInfo } from 'electron-updater'
 import { createI18n, getUiLang, htmlLang } from '@genoffice/i18n'
 import type {
@@ -578,7 +580,7 @@ function uiStrings(): UpdateUiStrings {
     downloading: tUpd(lang, 'updDownloading'),
     failed: tUpd(lang, 'updFailed'),
     retry: tUpd(lang, 'updRetry'),
-    manualDesc: tUpd(lang, 'updManual'),
+    manualDesc: oxeeMacManualUpdate() ? oxeeMacManualText(lang) : tUpd(lang, 'updManual'), // OxeeOffice brand hook
     openDownload: tUpd(lang, 'updOpenDownload'),
   }
 }
@@ -843,6 +845,14 @@ export function initAutoUpdater(
     latestSeenVersion = info.version
     manualDownloadUrl = manualDownloadUrlFor(info)
     log('update available:', info.version)
+    // OxeeOffice brand hook: Squirrel.Mac cannot install over an unsigned build,
+    // so the card opens on the download link (no quiet download either)
+    if (oxeeMacManualUpdate()) {
+      phase = 'manual'
+      if (sameVersionRecheck && isUpdateWindowOpen()) return
+      showUpdateWindow(getWindow(), { ...initialState(info.version), phase, percent }, actions)
+      return
+    }
     if (quietCheck && silentInstallEnabled() && !isLinuxDeb) {
       // quiet path: no card, the package downloads in the background and the
       // app installs it when it quits (genoffice#2389). Not for a deb: its

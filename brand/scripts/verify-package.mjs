@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Verify a PACKAGED OxeeOffice build, from the unpacked directory
 // electron-builder writes next to the installers (win-unpacked/,
-// linux-unpacked/).
+// linux-unpacked/, mac-arm64/ holding OxeeOffice.app).
 //
 //   node brand/scripts/verify-package.mjs <unpacked-dir> <expected-version>
 //
@@ -27,7 +27,10 @@ if (!dir || !version) {
   process.exit(2)
 }
 
-const res = join(dir, 'resources')
+// macOS: the directory holds OxeeOffice.app, whose resources sit in Contents/Resources
+const macApp = dir.endsWith('.app') ? dir : join(dir, `${brand.productName}.app`)
+const mac = existsSync(join(macApp, 'Contents', 'Info.plist'))
+const res = mac ? join(macApp, 'Contents', 'Resources') : join(dir, 'resources')
 const problems = []
 const check = (ok, msg) => { if (!ok) problems.push(msg) }
 
@@ -58,11 +61,29 @@ try {
   }
 
   // 3. the executable users launch
-  const exe = process.platform === 'win32' || existsSync(join(dir, `${brand.productName}.exe`))
-    ? join(dir, `${brand.productName}.exe`)
-    : join(dir, brand.linux.executableName)
+  const exe = mac
+    ? join(macApp, 'Contents', 'MacOS', brand.productName)
+    : process.platform === 'win32' || existsSync(join(dir, `${brand.productName}.exe`))
+      ? join(dir, `${brand.productName}.exe`)
+      : join(dir, brand.linux.executableName)
   check(existsSync(exe), `executable missing: ${exe}`)
   check(!existsSync(join(dir, 'GenOffice.exe')), 'GenOffice.exe present in the package')
+  check(!existsSync(join(dir, 'GenOffice.app')), 'GenOffice.app present in the package')
+
+  // 3b. macOS: Info.plist is written at packaging time, after the renamer ran,
+  // and its names show in Finder, the menu bar and permission prompts
+  if (mac) {
+    const plist = readFileSync(join(macApp, 'Contents', 'Info.plist'), 'utf8')
+    const value = (key) => plist.match(new RegExp(String.raw`<key>${key}</key>\s*<string>([^<]*)</string>`))?.[1]
+    check(value('CFBundleName') === brand.productName, `Info.plist CFBundleName is "${value('CFBundleName')}"`)
+    check(value('CFBundleDisplayName') === brand.productName, `Info.plist CFBundleDisplayName is "${value('CFBundleDisplayName')}"`)
+    check(value('CFBundleIdentifier') === brand.appId, `Info.plist CFBundleIdentifier is "${value('CFBundleIdentifier')}"`)
+    // every <string> a person can read; the genoffice:// URL scheme itself is functional
+    const visible = [...plist.matchAll(/<string>([^<]*)<\/string>/g)]
+      .map((m) => m[1])
+      .filter((v) => /genoffice|genspark/i.test(v) && !/^genoffice$/.test(v))
+    check(visible.length === 0, `Info.plist shows upstream names: ${visible.join(' | ')}`)
+  }
 
   // 4. no visible upstream names in anything that ships
   const roots = [extracted, join(res, 'modules'), join(res, 'cli', 'genoffice.cjs')].filter(existsSync)

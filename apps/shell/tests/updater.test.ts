@@ -113,6 +113,13 @@ vi.mock('../src/main/update-window', () => ({
   clearUpdateState: () => closeUpdateWindow(),
 }))
 
+// OxeeOffice brand hook: the unsigned-Mac check runs codesign; off unless a test turns it on
+const oxeeMac = vi.hoisted(() => ({ manual: false }))
+vi.mock('../src/main/oxee-mac-update', () => ({
+  oxeeMacManualUpdate: () => oxeeMac.manual,
+  oxeeMacManualText: () => 'MAC MANUAL',
+}))
+
 const FIRST_CHECK_DELAY_MS = 15_000
 const RECHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
 
@@ -169,6 +176,7 @@ beforeEach(() => {
     throw new Error('no app-update.yml')
   })
   setPlatform('darwin')
+  oxeeMac.manual = false
 })
 
 afterEach(() => {
@@ -1157,5 +1165,30 @@ describe('linux deb self-update (genoffice#2325)', () => {
     expect(openExternal).toHaveBeenCalledWith(
       'https://cdn.example.com/linux/GenOffice-0.2.0.AppImage',
     )
+  })
+})
+
+// OxeeOffice: a Mac build without a Developer ID cannot install updates (Squirrel.Mac)
+describe('unsigned Mac build (OxeeOffice)', () => {
+  it('opens the card on the download link and never downloads, even on a quiet check', async () => {
+    oxeeMac.manual = true
+    const { initAutoUpdater } = await loadUpdater()
+    initAutoUpdater(() => null, 'stable', () => true, () => true)
+    vi.advanceTimersByTime(FIRST_CHECK_DELAY_MS)
+    updaterState.listeners.get('update-available')!({ version: '0.2.0' })
+    expect(downloadUpdate).not.toHaveBeenCalled()
+    expect(showUpdateWindow).toHaveBeenCalledTimes(1)
+    expect(lastShownState().phase).toBe('manual')
+    expect(lastShownState().strings.manualDesc).toBe('MAC MANUAL')
+    lastShownActions().onOpenDownload()
+    expect(openExternal).toHaveBeenCalledWith('https://github.com/Oxeegen/OxeeOffice/releases/latest')
+  })
+
+  it('leaves a Developer ID build on the normal flow', async () => {
+    const { initAutoUpdater } = await loadUpdater()
+    initAutoUpdater(() => null)
+    updaterState.listeners.get('update-available')!({ version: '0.2.0' })
+    expect(lastShownState().phase).toBe('available')
+    expect(lastShownState().strings.manualDesc).not.toBe('MAC MANUAL')
   })
 })

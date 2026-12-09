@@ -30,9 +30,13 @@ const HELP_FIGURES = [
 
 /** [brand source, upstream target] */
 export const ASSETS = [
-  // installer / exe / taskbar icon (Windows) and the Linux hicolor set
+  // installer / exe / taskbar icon (Windows), the Linux hicolor set and the Mac icon
   [`${A}/build/icon.ico`, 'apps/shell/build/icon.ico'],
   [`${A}/build/icon.png`, 'apps/shell/build/icon.png'],
+  // macOS app and Dock icon (electron-builder reads build/icon.icns), on Apple's
+  // 824/1024 icon grid like upstream's icon-mac.png
+  [`${A}/build/icon.icns`, 'apps/shell/build/icon.icns'],
+  [`${A}/build/icon-mac.png`, 'apps/shell/build/icon-mac.png'],
   ...ICON_SIZES.map((f) => [`${A}/build/icons/${f}`, `apps/shell/build/icons/${f}`]),
   // File-type icons (docx/xlsx/pptx/pdf/md/html .ico) stay upstream's on purpose.
   // Home-screen wordmark and the in-app icon (docs/sheets/slides keep

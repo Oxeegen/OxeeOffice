@@ -47,11 +47,17 @@ if (dev) {
   const userData =
     process.platform === 'win32'
       ? join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), brand.productName)
-      : join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), brand.productName)
+      : process.platform === 'darwin'
+        ? join(homedir(), 'Library', 'Application Support', brand.productName)
+        : join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), brand.productName)
   mkdirSync(userData, { recursive: true })
   writeFileSync(join(userData, 'app-settings.json'), JSON.stringify({ onboardingSeen: true }))
   const exe =
-    process.platform === 'win32' ? join(arg, `${brand.productName}.exe`) : join(arg, brand.linux.executableName)
+    process.platform === 'win32'
+      ? join(arg, `${brand.productName}.exe`)
+      : process.platform === 'darwin'
+        ? join(arg.endsWith('.app') ? arg : join(arg, `${brand.productName}.app`), 'Contents', 'MacOS', brand.productName)
+        : join(arg, brand.linux.executableName)
   launch = {
     executablePath: exe,
     args: linux ? ['--no-sandbox', '--disable-gpu'] : [],

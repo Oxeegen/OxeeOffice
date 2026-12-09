@@ -1,6 +1,6 @@
 name: Release (OxeeOffice)
 
-# Builds the branded, unsigned Windows and Linux installers and publishes them
+# Builds the branded Windows, Linux and macOS installers and publishes them
 # as one GitHub Release on Oxeegen/OxeeOffice — which is also the auto-update
 # feed installed apps poll (brand/config/brand.config.json → publish).
 #
@@ -12,8 +12,16 @@ name: Release (OxeeOffice)
 # The tag name is the source of truth for the version: it becomes
 # extraMetadata.version, so apps/shell/package.json can keep tracking upstream.
 #
-# macOS is absent on purpose, as in OxeeUI: without an Apple Developer
-# certificate Gatekeeper refuses the DMG.
+# Windows and Linux packages are unsigned. macOS is Apple silicon only (no
+# Intel build: Oxeegen's call, 2026-12-09). The Mac app is signed with
+# Oxeegen's Developer ID certificate and notarized when these Actions secrets
+# are set, and ad-hoc signed without them (macOS then asks to allow it once,
+# and its updates are installed by hand):
+#   CSC_LINK          Developer ID Application certificate + key, .p12 in base64
+#   CSC_KEY_PASSWORD  the .p12 password
+#   APPLE_API_KEY     App Store Connect API key (.p8 file contents), for notarization
+#   APPLE_API_KEY_ID  its key id
+#   APPLE_API_ISSUER  its issuer id
 
 on:
   push:
@@ -105,6 +113,14 @@ jobs:
               release-out/*.deb
               release-out/*.rpm
               release-out/latest-linux.yml
+          # Apple silicon runner; electron-builder packages for the host arch (arm64)
+          - os: macos-15
+            platform: mac
+            unpacked: mac-arm64
+            artifacts: |
+              release-out/*.dmg
+              release-out/*-mac.zip
+              release-out/latest-mac.yml
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -161,6 +177,39 @@ jobs:
           test -f "$src" || { echo "sidecar not built: $src" >&2; exit 1; }
           mkdir -p "$dst" && cp "$src" "$dst/"
 
+      # Developer ID signing and notarization, only when the Apple secrets are
+      # set (see the top of this file); electron-builder.brand.cjs reads them
+      - name: Apple signing credentials
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          CSC_LINK_SECRET: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD_SECRET: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_SECRET: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID_SECRET: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_SECRET: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CSC_LINK_SECRET" ]; then
+            echo "::warning::No Developer ID certificate (secret CSC_LINK): the Mac app is ad-hoc signed, not notarized, and updates by hand."
+            exit 0
+          fi
+          {
+            echo "CSC_LINK<<OXEE_EOF"; echo "$CSC_LINK_SECRET"; echo "OXEE_EOF"
+            echo "CSC_KEY_PASSWORD<<OXEE_EOF"; echo "$CSC_KEY_PASSWORD_SECRET"; echo "OXEE_EOF"
+          } >> "$GITHUB_ENV"
+          if [ -z "$APPLE_API_KEY_SECRET" ] || [ -z "$APPLE_API_KEY_ID_SECRET" ] || [ -z "$APPLE_API_ISSUER_SECRET" ]; then
+            echo "::warning::No App Store Connect API key (APPLE_API_KEY / _ID / _ISSUER): the Mac app is signed but not notarized, so Gatekeeper still blocks it."
+            exit 0
+          fi
+          key="$RUNNER_TEMP/AuthKey_oxee.p8"
+          printf '%s\n' "$APPLE_API_KEY_SECRET" > "$key"
+          {
+            echo "APPLE_API_KEY=$key"
+            echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID_SECRET"
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER_SECRET"
+          } >> "$GITHUB_ENV"
+
       # beforePack in the brand config renames visible names and fails on any
       # survivor; --publish never: the release job below publishes everything
       # at once, so a half-uploaded release is never visible to the updater
@@ -177,6 +226,26 @@ jobs:
       - name: Verify the packaged app
         shell: bash
         run: node brand/scripts/verify-package.mjs "release-out/${{ matrix.unpacked }}" "$VERSION"
+
+      # Apple silicon refuses to run code that is not signed at all, so even the
+      # ad-hoc build must verify; a Developer ID build must also pass Gatekeeper
+      - name: Check the Mac signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="release-out/${{ matrix.unpacked }}/OxeeOffice.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | grep -E '^(Authority|Signature|TeamIdentifier)=' || true
+          if [ -n "${CSC_LINK:-}" ]; then
+            codesign -dvv "$app" 2>&1 | grep -q 'Authority=Developer ID Application' \
+              || { echo "CSC_LINK is set but the app is not signed with a Developer ID Application certificate" >&2; exit 1; }
+          fi
+          if [ -n "${APPLE_API_KEY:-}" ]; then
+            spctl --assess --type execute --verbose=4 "$app"
+            xcrun stapler validate "$app"
+            for dmg in release-out/*.dmg; do xcrun stapler validate "$dmg"; done
+          fi
 
       # Same workaround as upstream's e2e job: newer runner kernels block the
       # unprivileged user namespaces Chromium needs, even with --no-sandbox.
@@ -231,7 +300,7 @@ jobs:
           [ ${#assets[@]} -gt 0 ] || { echo "No build artifacts were downloaded." >&2; exit 1; }
           # the updater reads these manifests; without them the release exists
           # but no installed client can ever see it
-          for manifest in latest.yml latest-linux.yml; do
+          for manifest in latest.yml latest-linux.yml latest-mac.yml; do
             printf '%s\n' "${assets[@]}" | grep -q "/$manifest$" \
               || { echo "Missing $manifest: installed apps would never see this release." >&2; exit 1; }
           done
