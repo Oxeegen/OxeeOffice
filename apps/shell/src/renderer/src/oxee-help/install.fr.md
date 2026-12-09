@@ -7,6 +7,7 @@ Chaque version est publiée sur la page des versions, **github.com/Oxeegen/OxeeO
 | Plateforme                           | Configuration requise                         | Fichier                              |
 | ------------------------------------ | --------------------------------------------- | ------------------------------------ |
 | **Windows**                          | Windows 10 ou 11, Intel/AMD (x64)             | `OxeeOffice-<version>-setup.exe`     |
+| **Mac**                              | Apple silicon (M1 ou plus récent), macOS 12 ou plus récent | `OxeeOffice-<version>-arm64.dmg` |
 | **Linux** — Debian / Ubuntu          | x86_64, Ubuntu 22.04 ou plus récent           | `oxeeoffice_<version>_amd64.deb`     |
 | **Linux** — Fedora / RHEL / openSUSE | x86_64, Fedora 35+, RHEL 9+, Leap 15.6+       | `oxeeoffice-<version>.x86_64.rpm`    |
 | **Linux** — autres distributions     | x86_64, FUSE 2                                | `OxeeOffice-<version>.AppImage`      |
@@ -16,6 +17,10 @@ Les versions précédentes restent sur la page des versions.
 ## Sous Windows
 
 Lancez l’installateur `.exe`. Il n’est pas encore signé : si SmartScreen le bloque, choisissez **Informations complémentaires ▸ Exécuter quand même**. Il ajoute OxeeOffice au menu Démarrer et associe `.docx`, `.xlsx`, `.pptx`, `.pdf` et les autres formats, pour qu’un double-clic ouvre le fichier. Installer par-dessus un OxeeOffice existant le met à jour en conservant vos paramètres et votre historique.
+
+## Sur Mac
+
+Ouvrez le `.dmg` et glissez **OxeeOffice** sur **Applications**. La version Mac n’est pas encore notariée par Apple : la première fois que vous l’ouvrez, macOS la refuse. Cliquez sur **OK**, ouvrez **Réglages Système ▸ Confidentialité et sécurité** (sous macOS 12, **Préférences Système ▸ Sécurité et confidentialité**), repérez la ligne qui mentionne OxeeOffice et choisissez **Ouvrir quand même**. Vous ne le faites qu’une fois. Installer une version plus récente de la même façon remplace l’ancienne et conserve vos paramètres et votre historique.
 
 ## Sous Linux
 
@@ -43,7 +48,7 @@ Il faut le runtime FUSE 2. Pour s’en passer, lancez-le avec `--appimage-extrac
 
 ## Mises à jour
 
-L’installateur Windows et l’AppImage se mettent à jour eux-mêmes : quand une nouvelle version paraît, OxeeOffice la propose, et **Aide ▸ Rechercher les mises à jour…** vérifie à la demande. Une installation `.deb` ou `.rpm` se met à jour en installant le nouveau paquet.
+L’installateur Windows et l’AppImage se mettent à jour eux-mêmes : quand une nouvelle version paraît, OxeeOffice la propose, et **Aide ▸ Rechercher les mises à jour…** vérifie à la demande. Une installation `.deb` ou `.rpm` se met à jour en installant le nouveau paquet. Sur Mac, OxeeOffice vous signale chaque nouvelle version et ouvre la page de téléchargement : installez-la par-dessus l’ancienne.
 
 **Paramètres ▸ À propos** indique la version installée et l’adresse du projet.
 

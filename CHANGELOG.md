@@ -5,6 +5,60 @@ What changed in each OxeeOffice release. Installers are on the
 
 ---
 
+## OxeeOffice 0.14.625 — 2026-12-09
+
+Windows x64, Linux x64, **macOS (Apple silicon)**
+
+### New: OxeeOffice for Mac
+
+- A `.dmg` for Macs with Apple silicon (M1 or later), macOS 12 or newer. Open it and
+  drag OxeeOffice to Applications. It is not notarized by Apple yet, so macOS asks you
+  to allow it once (System Settings → Privacy & Security → Open Anyway), and when a new
+  version is out OxeeOffice opens the download page instead of updating itself.
+
+### New in the editors
+
+- **PDF:** edit text as boxes you can pick, move and resize, keeping their font, weight
+  and table cells; a print dialog with booklet, poster, several pages per sheet, preview,
+  Page Setup and two-sided printing by hand.
+- **Docs:** Word's built-in table styles in the Table Design gallery, and Table Design
+  laid out like Word's with its Borders group and Border Painter; Zotero Quick Cite, a
+  library pane and Refresh on Open; the phonetic guide fills in the reading itself;
+  hyphenation, kerning, page bottoms, table widths and mixed-column pages closer to
+  Word; a picture replaced under Track Changes accepts as in Word; Focus keeps the
+  finished sentence lit and lets the mouse select; the missing-font notice lists only
+  fonts that draw text.
+- **Sheets:** closer to Excel: a View tab with a Page Layout view and Split, grey
+  headers with the selection in bold, a two-pixel selection outline, scrollbars sized by
+  the used range, Ready / Enter / Edit in the status bar and sheet tabs in Excel's order;
+  the alignment buttons show the selection's alignment; Queries & Connections refreshes
+  a web query; a table's saved filters survive a save; an empty cell reads as blank; the
+  print dialog offers two-sided printing; large workbooks stay responsive while they load.
+- **Slides:** AI decks draw each page while it is being written, and the photos found
+  for a deck are looked at before they are used; View Picture on a picture's right-click
+  menu; the ribbon shrinks group by group as in PowerPoint; JPEG pictures stay JPEG in
+  PDF export; theme shade picks are saved as theme colours.
+- **Markdown:** the reader picks its page size, and the PDF prints on it.
+- **HTML:** large documents edit, search and preview much faster.
+
+### App
+
+- Every ribbon is a raised card on grey chrome.
+- Keyboard: ⌘ is the command key on the Mac and Ctrl elsewhere; tab shortcuts follow
+  each platform, and Ctrl+W closes a tab on Windows.
+- A window's tabs close with it; dropped Docs files open after the tab they were
+  dropped on.
+
+### Oxeegen AI
+
+AI deck pages are still written one at a time on the model in the picker, with
+reasoning off and each page seeing the pages before it. The new photo check runs on the
+same model, also with reasoning off, since it has to answer in seconds. Grammar check,
+synonyms, the reasoning level, Brave search and OpenAI `gpt-image-2.5-flare` images are
+unchanged.
+
+---
+
 ## OxeeOffice 0.14.96 — 2026-12-03
 
 Windows x64, Linux x64

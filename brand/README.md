@@ -105,7 +105,9 @@ never runs:
   step uses the model in the picker. Planning keeps reasoning on: the chat agent, Slides
   style and outline, the HTML brief. Steps that carry out a plan turn it off with
   `chat_template_kwargs: {enable_thinking: false}` (the only switch the Oxee vLLM models
-  honour): Slides page specs, the Slides layout check, the Docs / Markdown / HTML writers.
+  honour): Slides page specs and their correction rounds, the Slides photo picks (a
+  vision call that must answer within seconds), the Slides layout check, the Docs /
+  Markdown / HTML writers, Docs grammar check and synonyms.
   `oxeegenRoleSettings` puts `thinking: false` on a request-only copy of the settings;
   `oxeegenEndpoint` turns it into `bodyExtras`. Measured on one slide spec: 2-5 s with
   reasoning off, 50-99 s with it on, both valid. The summary written when a long chat is
@@ -200,15 +202,33 @@ comment `OxeeOffice brand hook`.
    git tag -a oxeeoffice-v0.10.488 -m "OxeeOffice 0.10.488"
    git push origin oxeeoffice-v0.10.488
    ```
-3. The workflow builds Windows (NSIS) and Linux (AppImage, deb, rpm), verifies each
-   package, and publishes one release with `latest.yml` / `latest-linux.yml`. Installed
-   apps pick it up from there.
+3. The workflow builds Windows (NSIS), Linux (AppImage, deb, rpm) and macOS (Apple
+   silicon dmg + zip, on `macos-15`), verifies each package, and publishes one release
+   with `latest.yml` / `latest-linux.yml` / `latest-mac.yml`. Installed apps pick it up
+   from there.
+
+**macOS signing.** Apple silicon only (no Intel build: Oxeegen's decision). The Mac app
+is signed with a Developer ID and notarized when these Actions secrets exist, and
+ad-hoc signed otherwise (`apps/shell/electron-builder.brand.cjs` switches on `CSC_LINK`):
+
+| Secret | Value |
+| --- | --- |
+| `CSC_LINK` | Developer ID Application certificate + private key, `.p12` in base64 |
+| `CSC_KEY_PASSWORD` | the `.p12` password |
+| `APPLE_API_KEY` | App Store Connect API key, the `.p8` file's contents (notarization) |
+| `APPLE_API_KEY_ID` | its key id |
+| `APPLE_API_ISSUER` | its issuer id |
+
+An ad-hoc build asks the user to allow it once (Privacy & Security → Open Anyway), and
+cannot install updates (Squirrel.Mac only installs signed ones): its update card opens
+on the download page (`apps/shell/src/main/oxee-mac-update.ts`). The first signed release
+therefore has to be installed by hand once; from then on Macs update themselves.
 
 For a **test build** without publishing: Actions → *Release (OxeeOffice)* → Run
 workflow, leave *Publish* unchecked, and download the artifacts from the run.
 
-Auto-update covers the Windows installer and the Linux AppImage. deb and rpm installs
-update through the package manager, as upstream.
+Auto-update covers the Windows installer, the Linux AppImage and deb, and the Mac app
+once it is signed. rpm installs update through the package manager.
 
 ### Versioning
 

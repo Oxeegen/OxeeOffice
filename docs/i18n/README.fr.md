@@ -334,8 +334,8 @@ sélecteur placé dans la zone de saisie de chaque panneau IA, et réglez le rai
 d'Oxee Max, Pro et Flash avec la pastille voisine — **No reasoning** (sans
 raisonnement), **Low**, **Extra High** ou **Max** (par défaut), aussi dans Paramètres →
 Modèle IA et enregistré pour chaque modèle. Le modèle planifie à ce niveau, puis rédige
-les diapositives, vérifie leur mise en page et rédige les longs documents avec le
-raisonnement désactivé. Demander à l'IA, sur l'écran d'accueil, utilise les mêmes
+les diapositives, choisit leurs photos, vérifie leur mise en page et rédige les longs
+documents avec le raisonnement désactivé. Demander à l'IA, sur l'écran d'accueil, utilise les mêmes
 réglages.
 Aucune clé n'est jamais intégrée aux builds, puisque les versions sont publiques.
 
@@ -554,15 +554,19 @@ configuré dans OxeeOffice.
 | Plateforme | Prérequis | Téléchargement |
 | --- | --- | --- |
 | **Windows** (x64) | Windows 10+, Intel/AMD | [`OxeeOffice-<version>-setup.exe`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
+| **macOS** (Apple silicon) | macOS 12+, M1 ou plus récent | [`OxeeOffice-<version>-arm64.dmg`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
 | **Linux** — Debian / Ubuntu | x86_64, glibc 2.34+ (Ubuntu 22.04 ou plus récent) | [`oxeeoffice_<version>_amd64.deb`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
 | **Linux** — Fedora / RHEL / openSUSE | x86_64, glibc 2.34+ (Fedora 35+, RHEL 9+, Leap 15.6+) | [`oxeeoffice-<version>.x86_64.rpm`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
 | **Linux** — autres distributions | x86_64, glibc 2.34+, FUSE 2 | [`OxeeOffice-<version>.AppImage`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
 
 L'installateur Windows et l'AppImage se mettent à jour d'eux-mêmes ; les installations
-deb et rpm se mettent à jour via le gestionnaire de paquets. Les installateurs ne sont
-pas signés : au premier lancement, Windows SmartScreen affiche un avertissement —
-choisissez **Informations complémentaires → Exécuter quand même**. Aucune version macOS
-n'est proposée : sans certificat Apple Developer, Gatekeeper refuse l'application.
+deb et rpm se mettent à jour via le gestionnaire de paquets. Les installateurs Windows
+et Linux ne sont pas signés : au premier lancement, Windows SmartScreen affiche un
+avertissement — choisissez **Informations complémentaires → Exécuter quand même**. La
+version Mac n'est pas encore notariée par Apple : ouvrez le dmg, glissez OxeeOffice dans
+Applications, ouvrez-le une première fois, puis autorisez-le dans **Réglages Système →
+Confidentialité et sécurité → Ouvrir quand même**. D'ici là, elle vous signale chaque
+nouvelle version et ouvre la page de téléchargement au lieu de se mettre à jour seule.
 
 Les nouveautés de chaque version sont dans [CHANGELOG.md](../../CHANGELOG.md) (en
 anglais) ; les versions précédentes sont sur la page

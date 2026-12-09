@@ -315,8 +315,8 @@ its own keys) and paste your Oxeegen API key; the endpoint is filled in for you.
 Switch models any time from the picker in each AI panel's composer, and set how much
 Oxee Max, Pro and Flash reason with the chip beside it — **No reasoning**, **Low**,
 **Extra High** or **Max** (the default), also under Settings → AI Model and saved for
-each model. The model plans at that level, then writes slides, checks slide layout and
-writes long documents with reasoning off. Ask AI on the home screen uses the same
+each model. The model plans at that level, then writes slides, picks their photos,
+checks slide layout and writes long documents with reasoning off. Ask AI on the home screen uses the same
 settings.
 Keys are never bundled, because releases are public.
 
@@ -515,14 +515,18 @@ OxeeOffice.
 | Platform | Requirements | Download |
 | --- | --- | --- |
 | **Windows** (x64) | Windows 10+, Intel/AMD | [`OxeeOffice-<version>-setup.exe`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
+| **macOS** (Apple silicon) | macOS 12+, M1 or later | [`OxeeOffice-<version>-arm64.dmg`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
 | **Linux** — Debian / Ubuntu | x86_64, glibc 2.34+ (Ubuntu 22.04 or newer) | [`oxeeoffice_<version>_amd64.deb`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
 | **Linux** — Fedora / RHEL / openSUSE | x86_64, glibc 2.34+ (Fedora 35+, RHEL 9+, Leap 15.6+) | [`oxeeoffice-<version>.x86_64.rpm`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
 | **Linux** — other distributions | x86_64, glibc 2.34+, FUSE 2 | [`OxeeOffice-<version>.AppImage`](https://github.com/Oxeegen/OxeeOffice/releases/latest) |
 
 The Windows installer and the AppImage update themselves; deb and rpm installs
-update through the package manager. The installers are unsigned: on first run,
-Windows SmartScreen warns — choose **More info → Run anyway**. macOS is not built,
-because without an Apple Developer certificate Gatekeeper refuses the app.
+update through the package manager. The Windows and Linux installers are unsigned:
+on first run, Windows SmartScreen warns — choose **More info → Run anyway**. The Mac
+version is not notarized by Apple yet: open the dmg, drag OxeeOffice to Applications,
+open it once, then allow it in **System Settings → Privacy & Security → Open Anyway**.
+Until it is notarized, it tells you when a new version is out and opens the download
+page instead of updating itself.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md); older versions
 are on the [Releases](https://github.com/Oxeegen/OxeeOffice/releases) page.
