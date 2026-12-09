@@ -273,9 +273,14 @@ jobs:
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
 
+  # Runs even when a build leg failed or never got a runner: GitHub's Apple
+  # silicon pool is sometimes saturated ("not acquired by Runner ... even after
+  # multiple attempts"), and that must not hold back Windows and Linux. Their
+  # manifests stay mandatory below. Re-running the failed mac job later re-runs
+  # this one, which then uploads the Mac files into the release that exists.
   release:
     needs: [version, build]
-    if: github.ref_type == 'tag' || inputs.publish
+    if: always() && needs.version.result == 'success' && (github.ref_type == 'tag' || inputs.publish)
     runs-on: ubuntu-latest
     steps:
       # full history: an annotated tag's message becomes the release notes
@@ -300,10 +305,12 @@ jobs:
           [ ${#assets[@]} -gt 0 ] || { echo "No build artifacts were downloaded." >&2; exit 1; }
           # the updater reads these manifests; without them the release exists
           # but no installed client can ever see it
-          for manifest in latest.yml latest-linux.yml latest-mac.yml; do
+          for manifest in latest.yml latest-linux.yml; do
             printf '%s\n' "${assets[@]}" | grep -q "/$manifest$" \
               || { echo "Missing $manifest: installed apps would never see this release." >&2; exit 1; }
           done
+          printf '%s\n' "${assets[@]}" | grep -q "/latest-mac.yml$" \
+            || echo "::warning::No Mac build in this run: re-run the failed build (mac) job to add the Mac files to the release."
           NOTES="$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null || true)"
           [ -n "$NOTES" ] || NOTES="OxeeOffice $VERSION — see CHANGELOG.md for what changed."
           # Release pages carry no upstream attribution ("Built from GenOffice…",
