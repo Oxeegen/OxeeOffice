@@ -243,6 +243,12 @@ describe('tiers', () => {
     expect(api.oxeegenRouteStreamRequest(other)).toBe(other)
   })
 
+  it('picks Slides pictures on the picker model with reasoning off', () => {
+    const routed = api.oxeegenRoleSettings(with_('oxeegen', 'Oxee-max'), 'imagePick')
+    expect(routed?.providers.oxeegen).toMatchObject({ model: 'Oxee-max', oxeegenNoThinking: true })
+    expect(api.oxeegenRoleSettings(with_('anthropic', 'claude-sonnet-5'), 'imagePick')).toBeNull()
+  })
+
   it('runs Docs one-shot proofing (grammar, synonyms) on the picker model with reasoning off', () => {
     const routed = api.oxeegenRouteChatSettings(with_('oxeegen', 'Oxee-max'))
     expect(routed.providers.oxeegen).toMatchObject({ model: 'Oxee-max', oxeegenNoThinking: true })
@@ -406,7 +412,7 @@ describe('images on OpenAI gpt-image-2.5-flare', () => {
     expect(openai.imageModels).not.toContain('gpt-image-2')
   })
 
-  it('reads a saved gpt-image-2 as Flare and keeps any other model', () => {
+  it('reads a saved gpt-image-2 as Flare, keeps any other listed model, and an unlisted one becomes Flare', () => {
     const read = (imageModel: string) =>
       api.resolveAiSettings(
         {
@@ -417,7 +423,9 @@ describe('images on OpenAI gpt-image-2.5-flare', () => {
         api.defaultAiSettings(),
       ).media!.providers.openai!.imageModel
     expect(read('gpt-image-2')).toBe('gpt-image-2.5-flare')
-    expect(read('gpt-image-1-mini')).toBe('gpt-image-1-mini')
+    expect(read('gpt-image-2.6-sunburst')).toBe('gpt-image-2.6-sunburst')
+    // upstream dropped the 1.x models; a model no longer listed falls back to the default
+    expect(read('gpt-image-1-mini')).toBe('gpt-image-2.5-flare')
   })
 
   it('asks OpenAI for medium quality on generations and edits, and only there', async () => {

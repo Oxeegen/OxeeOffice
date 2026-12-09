@@ -141,6 +141,75 @@ const protectedRangesSchema = z
   )
   .max(1_024)
 
+const sparklineGroupsSchema = z
+  .array(
+    z
+      .object({
+        type: z.enum(['line', 'column', 'stacked']),
+        color: z.string().optional(),
+        negativeColor: z.string().optional(),
+        cells: z
+          .array(
+            z
+              .object({
+                /// A1 address of the host cell.
+                cell: z.string().min(2),
+                /// `Sheet1!A2:C2` source range (sheet-qualified, `$` allowed).
+                sourceRef: z.string().min(1),
+              })
+              .strict(),
+          )
+          .max(500),
+      })
+      .strict(),
+  )
+  .max(100)
+
+/// OOXML customFilter comparison operators; absent means "equal". Wildcard
+/// matching (contains / begins with) is encoded in the value string itself.
+const customFilterOperatorSchema = z.enum([
+  'equal',
+  'notEqual',
+  'greaterThan',
+  'greaterThanOrEqual',
+  'lessThan',
+  'lessThanOrEqual',
+])
+
+/// One filter column's criteria — shared by the save snapshot
+/// (WorkbookFilterState) and the open-time restore (WorkbookRangeResult).
+const filterColumnStateSchema = z
+  .object({
+    /// 0-based offset from the filter range's first column, per OOXML.
+    colId: z.number().int().nonnegative().max(16_383),
+    /// Filter values are cell texts, so they share the cell's 32,767 cap.
+    values: z.array(z.string().max(32_767)).max(10_000).optional(),
+    blank: z.boolean().optional(),
+    customs: z
+      .object({
+        and: z.boolean().optional(),
+        filters: z
+          .array(
+            z
+              .object({
+                val: z.union([z.string().max(32_767), z.number().finite()]),
+                operator: customFilterOperatorSchema.optional(),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(2),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (column) =>
+      column.values !== undefined || column.blank !== undefined || column.customs !== undefined,
+    { message: 'A filter column needs values, a blank flag, or custom criteria.' },
+  )
+
 const worksheetMetadataSchema = z
   .object({
     id: z.string().min(1),
@@ -150,6 +219,7 @@ const worksheetMetadataSchema = z
     /// Uncompressed worksheet XML size reported by the sidecar. Optional for
     /// compatibility with an older sidecar binary.
     sourceXmlBytes: z.number().int().nonnegative().optional(),
+    progressive: z.boolean().optional(),
     /// Worksheet protection from the metadata pass. Absent for old sidecars.
     protection: z
       .object({ sheetProtection: sheetProtectionSchema, protectedRanges: protectedRangesSchema })
@@ -224,6 +294,10 @@ const worksheetMetadataSchema = z
           /// autoFilter has live criteria: Excel re-ranks row stripes by
           /// visible order while a filter hides rows.
           filterActive: z.boolean().optional(),
+          /// The table part's own per-column criteria (same shape as the
+          /// sheet level's autoFilterColumns), read back for the open-time
+          /// restore so an Excel-table filter survives the round trip.
+          filterColumns: z.array(filterColumnStateSchema).max(1_000).optional(),
           /// table/@displayName (falling back to @name) — the structured-reference token.
           name: z.string().optional(),
           /// tableColumn/@name in column order, for the formula engine's titleMap.
@@ -347,30 +421,7 @@ const worksheetMetadataSchema = z
       .default([]),
     /// x14 sparkline groups (in-cell line/column/win-loss minicharts).
     /// Defaulted for stale sidecar binaries, like pivotTables.
-    sparklines: z
-      .array(
-        z
-          .object({
-            type: z.enum(['line', 'column', 'stacked']),
-            color: z.string().optional(),
-            negativeColor: z.string().optional(),
-            cells: z
-              .array(
-                z
-                  .object({
-                    /// A1 address of the host cell.
-                    cell: z.string().min(2),
-                    /// `Sheet1!A2:C2` source range (sheet-qualified, `$` allowed).
-                    sourceRef: z.string().min(1),
-                  })
-                  .strict(),
-              )
-              .max(500),
-          })
-          .strict(),
-      )
-      .max(100)
-      .default([]),
+    sparklines: sparklineGroupsSchema.default([]),
     /// Saved `_xlnm.Print_Area` / `_xlnm.Print_Titles` formulas for this
     /// sheet, verbatim from workbook.xml.
     printArea: z.string().min(1).max(2_000).optional(),
@@ -916,6 +967,8 @@ export const workbookRangeRequestSchema = z
     // Interactive reads never wait in the sidecar command queue. Status
     // requests return only progress when the visible cells are already loaded.
     mode: z.enum(['viewport', 'status']).optional(),
+    foreground: z.boolean().optional(),
+    preloadPlan: z.literal(true).optional(),
     rows: z.array(z.number().int().nonnegative()).min(1).max(512).optional(),
     range: z
       .object({
@@ -1064,51 +1117,6 @@ const workbookCellRecordSchema = z
   })
   .strict()
 
-/// OOXML customFilter comparison operators; absent means "equal". Wildcard
-/// matching (contains / begins with) is encoded in the value string itself.
-const customFilterOperatorSchema = z.enum([
-  'equal',
-  'notEqual',
-  'greaterThan',
-  'greaterThanOrEqual',
-  'lessThan',
-  'lessThanOrEqual',
-])
-
-/// One filter column's criteria — shared by the save snapshot
-/// (WorkbookFilterState) and the open-time restore (WorkbookRangeResult).
-const filterColumnStateSchema = z
-  .object({
-    /// 0-based offset from the filter range's first column, per OOXML.
-    colId: z.number().int().nonnegative().max(16_383),
-    /// Filter values are cell texts, so they share the cell's 32,767 cap.
-    values: z.array(z.string().max(32_767)).max(10_000).optional(),
-    blank: z.boolean().optional(),
-    customs: z
-      .object({
-        and: z.boolean().optional(),
-        filters: z
-          .array(
-            z
-              .object({
-                val: z.union([z.string().max(32_767), z.number().finite()]),
-                operator: customFilterOperatorSchema.optional(),
-              })
-              .strict(),
-          )
-          .min(1)
-          .max(2),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict()
-  .refine(
-    (column) =>
-      column.values !== undefined || column.blank !== undefined || column.customs !== undefined,
-    { message: 'A filter column needs values, a blank flag, or custom criteria.' },
-  )
-
 export const workbookRangeResultSchema = z
   .object({
     cells: z.array(workbookCellRecordSchema).max(MAX_RANGE_CELLS),
@@ -1143,7 +1151,7 @@ export const workbookRangeResultSchema = z
       .max(MAX_RANGE_CELLS),
     conditionalRules: z.array(conditionalRuleSchema).max(MAX_RANGE_CELLS),
     autoFilter: cellAreaSchema.nullable(),
-    /// The autoFilter's live per-column criteria; sheet-wide, complete-only,
+    /// The autoFilter's live per-column criteria, available with metadata,
     /// empty when the filter has none (or the sheet has no filter).
     autoFilterColumns: z.array(filterColumnStateSchema).max(1_000),
     dataValidations: z
@@ -1168,15 +1176,25 @@ export const workbookRangeResultSchema = z
           .strict(),
       )
       .max(MAX_RANGE_CELLS),
-    /// Sheet-wide, delivered complete-only (like autoFilter). null = no
-    /// <sheetProtection> element in the worksheet.
+    /// Authoritative when metadataReady or indexingComplete is true.
+    /// null then means that the worksheet has no <sheetProtection>.
     sheetProtection: sheetProtectionSchema,
-    /// Manual page breaks (0-based index of the row/column after the break);
-    /// sheet-wide, complete-only.
+    sparklines: sparklineGroupsSchema.optional(),
+    preloadRanges: z.array(cellAreaSchema).optional(),
+    cellCounts: z
+      .object({
+        storedCellCount: z.number().int().nonnegative(),
+        valueCellCount: z.number().int().nonnegative(),
+        valueRowCount: z.number().int().nonnegative(),
+        valueColumnCount: z.number().int().nonnegative(),
+      })
+      .strict()
+      .optional(),
+    /// Manual page breaks (0-based index of the row/column after the break).
     rowBreaks: z.array(z.number().int().nonnegative()).max(1_024),
     colBreaks: z.array(z.number().int().nonnegative()).max(1_024),
     /// Saved print settings (pageSetup / pageMargins / printOptions /
-    /// headerFooter); sheet-wide, complete-only. Absent/null when the sheet
+    /// headerFooter). Absent/null when the sheet
     /// declares none (also for stale sidecar binaries).
     pageSetup: z
       .object({
@@ -1238,6 +1256,9 @@ export const workbookRangeResultSchema = z
     protectedRanges: protectedRangesSchema,
     indexedThroughRow: z.number().int().nonnegative().nullable(),
     indexingComplete: z.boolean(),
+    /// Older sidecars publish the sheet-wide metadata at indexingComplete.
+    metadataReady: z.boolean().optional(),
+    metadataScanFailed: z.boolean().optional(),
   })
   .strict()
 
@@ -1245,6 +1266,9 @@ export const workbookFormulaCellsRequestSchema = z
   .object({
     sessionId: z.string().uuid(),
     sheetId: z.string().min(1),
+    // A workbook-wide background scan observes the index without starting
+    // or accelerating a sheet the user has not visited.
+    background: z.boolean().optional(),
   })
   .strict()
 
@@ -3353,6 +3377,9 @@ export const workbookExportPdfRequestSchema = z
     deviceName: z.string().max(255).optional(),
     copies: z.number().int().min(1).max(999).optional(),
     collate: z.boolean().optional(),
+    /// Print only: which sides of the sheet carry the job. Absent = the
+    /// printer's own default (simplex on most).
+    duplex: z.enum(['simplex', 'longEdge', 'shortEdge']).optional(),
   })
   .strict()
 

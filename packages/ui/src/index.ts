@@ -33,12 +33,15 @@ export {
 } from './ai-panel-prefs-store'
 export {
   ColorPicker,
+  ColorPickerThemeContext,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
   type ColorPickerProps,
   type ColorPickerStrings,
   type ColorSwatch,
+  type ThemeColorPick,
+  type ThemePaletteCell,
 } from './color-picker'
 export { installScreenTips } from './screentip'
 export {
@@ -63,7 +66,9 @@ export {
 } from './ai-panel-width'
 export {
   installPopoverDismiss,
+  pushEscapeLayer,
   useDismissablePopover,
+  useEscapeLayer,
   useEscapeToClose,
   type PopoverDismissOptions,
 } from './popover-dismiss'
@@ -173,3 +178,4 @@ export { useRedactLabelField } from './use-redact-label'
 export type { RedactLabelField } from './use-redact-label'
 export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
+export { IS_MAC_PLATFORM, isCommandKey } from './command-key'

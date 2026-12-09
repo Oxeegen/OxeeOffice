@@ -152,6 +152,8 @@ export const AI_PROVIDERS: AiProviderMeta[] = withOxeegenProviders([
     // left OpenAI's models page.
     models: [
       'gpt-6.1-terra',
+      'gpt-6.2-sol',
+      'gpt-6.2-astra',
       'gpt-6.1-sol',
       'gpt-6-astra',
       'gpt-6-sol',

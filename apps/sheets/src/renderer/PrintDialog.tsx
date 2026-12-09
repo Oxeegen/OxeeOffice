@@ -7,7 +7,12 @@ import type { PrinterInfo } from '../shared/desktop-api'
 import type { PageSetupJournalState } from './edit-journal'
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
-import { type PrintJob, type PrintPreviewHost, type PrintRange } from './page-layout-actions'
+import {
+  type PrintJob,
+  type PrintOutputSettings,
+  type PrintPreviewHost,
+  type PrintRange,
+} from './page-layout-actions'
 import { assemblePrintHtml, type PaperGeometry } from './print-html'
 
 type MarginsPreset = 'normal' | 'wide' | 'narrow' | 'custom'
@@ -113,6 +118,7 @@ export function PrintDialog({
   const [deviceName, setDeviceName] = useState(DEFAULT_PRINTER)
   const [copies, setCopies] = useState(1)
   const [collate, setCollate] = useState(true)
+  const [duplex, setDuplex] = useState<PrintOutputSettings['duplex']>(null)
   const [pagesMode, setPagesMode] = useState<'all' | 'range'>('all')
   const [from, setFrom] = useState(1)
   const [to, setTo] = useState(1)
@@ -296,6 +302,20 @@ export function PrintDialog({
                 onChange={(event) => setCollate(event.target.checked)}
               />
               {t('dlgPrintCollate')}
+            </label>
+            <label>
+              {t('dlgPrintDuplex')}
+              <select
+                value={duplex ?? ''}
+                onChange={(event) =>
+                  setDuplex((event.target.value || null) as PrintOutputSettings['duplex'])
+                }
+              >
+                <option value="">{t('dlgPrintDuplexDefault')}</option>
+                <option value="simplex">{t('dlgPrintDuplexOff')}</option>
+                <option value="longEdge">{t('dlgPrintDuplexLong')}</option>
+                <option value="shortEdge">{t('dlgPrintDuplexShort')}</option>
+              </select>
             </label>
             <label className="dialog-span">
               {t('dlgPrintRange')}
@@ -540,6 +560,7 @@ export function PrintDialog({
                   deviceName: deviceName === SYSTEM_DIALOG ? null : deviceName,
                   copies,
                   collate,
+                  duplex,
                   pages,
                 }),
               )

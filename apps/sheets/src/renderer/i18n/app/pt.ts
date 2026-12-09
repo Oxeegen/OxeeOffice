@@ -45,7 +45,21 @@ export const pt = {
   appBreakInserted: 'quebra de página inserida na seleção',
   appBreakRemoved: 'quebra de página removida',
   appBreakNoneHere: 'Não há quebra de página manual na seleção.',
-  appCrossHighlight: 'Realçar linha e coluna ativas',
+  appCrossHighlight: 'Célula de Foco',
+  appFocusCellTip: 'Realçar a linha e a coluna da célula ativa',
+  appZoomTo100: 'Zoom em 100%',
+  appSplit: 'Dividir',
+  appSplitTip: 'Dividir a janela em painéis que rolam separadamente',
+  appPageLayoutView: 'Layout da Página',
+  appPageLayoutViewTitle:
+    'Ver a planilha página a página como será impressa e adicionar cabeçalhos e rodapés',
+  appPageLayoutAddHeader: 'Clique para adicionar cabeçalho',
+  appPageLayoutAddFooter: 'Clique para adicionar rodapé',
+  appPageLayoutLoading: 'Organizando as páginas…',
+  appPageLayoutUnavailable: 'Não é possível mostrar as páginas desta planilha agora.',
+  appRuler: 'Régua',
+  appRulerTip: 'Mostrar réguas ao longo das páginas (modo Layout da Página)',
+  appSheetRightToLeft: 'Planilha da Direita para a Esquerda',
   appCrossHighlightOn: 'Realce de linha e coluna ativado.',
   appCrossHighlightOff: 'Realce de linha e coluna desativado.',
   appPageBreakPreviewTitle: 'Mostrar os limites de página na grade',
@@ -697,6 +711,10 @@ export const pt = {
     'Fórmulas recalculadas com base nas suas edições — {count} mantiveram valores em cache (funções ausentes no mecanismo de fallback).',
   appRecalcDone:
     'Fórmulas recalculadas com base nas suas edições ({count} células, mecanismo de fallback).',
+  appReadOnlyIndexing:
+    'Pré-visualização somente leitura enquanto a proteção da planilha é verificada.',
+  appReadOnlyMetadataFailed:
+    'Não foi possível verificar antecipadamente a proteção da planilha. A edição estará disponível após a indexação.',
   appIndexing: 'Indexando {name}: {rows} linhas prontas.',
   appStreamingRows: 'Carregando {name} por streaming: {rows} linhas disponíveis.',
   appLoadRangeFailed: 'Não foi possível carregar o intervalo visível.',
@@ -1486,6 +1504,9 @@ export const pt = {
   appFindTitle: 'Localizar e Selecionar ⌘F',
   appReplace: 'Substituir',
   appGoTo: 'Ir para',
+  appModeReady: 'Pronto',
+  appModeEnter: 'Inserir',
+  appModeEdit: 'Editar',
   appInsertCells: 'Inserir células…',
   appDeleteCells: 'Excluir células…',
   appProtectedCellBlocked:

@@ -46,7 +46,22 @@ export const fr = {
   appBreakInserted: 'saut de page inséré à la sélection',
   appBreakRemoved: 'saut de page supprimé',
   appBreakNoneHere: 'Aucun saut de page manuel à la sélection.',
-  appCrossHighlight: 'Surligner la ligne et la colonne actives',
+  appCrossHighlight: 'Cellule active',
+  appFocusCellTip: 'Mettre en évidence la ligne et la colonne de la cellule active',
+  appZoomTo100: 'Zoom 100 %',
+  appSplit: 'Fractionner',
+  appSplitTip: 'Fractionner la fenêtre en volets qui défilent séparément',
+  appPageLayoutView: 'Mise en page',
+  appPageLayoutViewTitle:
+    "Voir la feuille page par page telle qu'elle s'imprime, et ajouter en-têtes et pieds de page",
+  appPageLayoutAddHeader: 'Cliquez pour ajouter un en-tête',
+  appPageLayoutAddFooter: 'Cliquez pour ajouter un pied de page',
+  appPageLayoutLoading: 'Mise en page des pages…',
+  appPageLayoutUnavailable:
+    'Les pages de cette feuille ne peuvent pas être affichées pour le moment.',
+  appRuler: 'Règle',
+  appRulerTip: 'Afficher les règles le long des pages (mode Mise en page)',
+  appSheetRightToLeft: 'Feuille de droite à gauche',
   appCrossHighlightOn: 'Surlignage ligne-colonne activé.',
   appCrossHighlightOff: 'Surlignage ligne-colonne désactivé.',
   appPageBreakPreviewTitle: 'Afficher les limites de page sur la grille',
@@ -721,6 +736,10 @@ export const fr = {
     'Formules recalculées selon vos modifications — {count} ont conservé leurs valeurs en cache (fonctions absentes du moteur de secours).',
   appRecalcDone:
     'Formules recalculées selon vos modifications ({count} cellules, moteur de secours).',
+  appReadOnlyIndexing:
+    'Aperçu en lecture seule pendant la vérification de la protection de la feuille.',
+  appReadOnlyMetadataFailed:
+    'Impossible de vérifier la protection de la feuille à l’avance. La feuille reste en lecture seule jusqu’à la fin de l’indexation.',
   appIndexing: 'Indexation de {name} : {rows} lignes prêtes.',
   appStreamingRows: 'Chargement en flux de {name} : {rows} lignes disponibles.',
   appLoadRangeFailed: 'Impossible de charger la zone visible.',
@@ -1512,6 +1531,9 @@ export const fr = {
   appFindTitle: 'Rechercher et sélectionner ⌘F',
   appReplace: 'Remplacer',
   appGoTo: 'Atteindre',
+  appModeReady: 'Prêt',
+  appModeEnter: 'Entrer',
+  appModeEdit: 'Modifier',
   appInsertCells: 'Insérer des cellules…',
   appDeleteCells: 'Supprimer des cellules…',
   appProtectedCellBlocked:

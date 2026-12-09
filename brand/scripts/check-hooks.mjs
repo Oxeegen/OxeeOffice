@@ -289,7 +289,7 @@ const HOOKS = [
   })),
   {
     file: 'apps/slides/src/renderer/ai/AiPanel.tsx',
-    why: 'style/outline with reasoning; pages (and their repairs) and layout check with reasoning off; pages see earlier pages',
+    why: 'style/outline with reasoning; pages (and their repairs), picture picks and layout check with reasoning off; pages see earlier pages',
     must: [
       "import { referenceBlock } from './oxee-deck-references'",
       'pageConcurrency: () => oxeegenDeckPageConcurrency(settingsRef.current)',
@@ -297,18 +297,19 @@ const HOOKS = [
       'referenceBlock(args.references) + // OxeeOffice brand hook',
       'pageUser.slice(0, sharedChars) +',
       "const worker = oxeegenRoleSettings(settingsRef.current, 'deckPages')",
-      'if (built?.ok && built.marker) builtSpecs.set(built.marker, specJson)',
+      'builtSpecs.set(page.marker, specJson) // OxeeOffice brand hook',
       'return spec ? { ...res, spec } : res',
       'runLlmAttempt(worker, sys, user, 120000, args.signal, undefined, opts)',
       "oxeegenRoleSettings(settingsRef.current, 'layoutCheck') ?? settingsRef.current",
       'const transport = createElectronTransport(qcSettings)',
       'settingsSupportVision(qcSettings())',
+      "const picker = oxeegenRoleSettings(settingsRef.current, 'imagePick')",
     ],
   },
   {
     file: 'apps/markdown/src/renderer/styles.css',
     why: 'wider Markdown page',
-    must: ['/* OxeeOffice brand hook: 860px squeezed tables into tall, narrow cells */\n  max-width: 90%;'],
+    must: ['/* OxeeOffice brand hook: 860px squeezed tables into tall, narrow cells.', 'max-width: var(--md-page-width, 90%);'],
   },
   // upstream tests updated to assert what ships
   {

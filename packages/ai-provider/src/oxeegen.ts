@@ -64,13 +64,20 @@ export const OXEEGEN_DEFAULT_VISION_MODEL = 'Oxee-pro'
 
 // ── Tiers ───────────────────────────────────────────────────────────────────
 
-export type OxeegenRole = 'deckPages' | 'layoutCheck' | 'writer' | 'proofing' | 'compaction'
+export type OxeegenRole =
+  | 'deckPages'
+  | 'layoutCheck'
+  | 'imagePick'
+  | 'writer'
+  | 'proofing'
+  | 'compaction'
 
 /**
  * How each step calls Oxeegen. Every step uses the model in the picker; steps
  * that carry out a plan already made turn reasoning off (Slides page specs,
- * the Slides layout check, the Docs / Markdown / HTML writers, and the Docs
- * one-shot proofing requests: grammar check and synonyms). A slide spec
+ * the Slides layout check and picture picks, the Docs / Markdown / HTML
+ * writers, and the Docs one-shot proofing requests: grammar check and
+ * synonyms). A slide spec
  * took 2-5 s with reasoning off against 50-99 s with it on, still valid JSON
  * (2026-09-16). The summary written when a long chat is compacted runs on
  * Instant. Planning (chat agent, Slides style and outline, HTML brief) keeps
@@ -79,6 +86,7 @@ export type OxeegenRole = 'deckPages' | 'layoutCheck' | 'writer' | 'proofing' | 
 export const OXEEGEN_ROLES: Record<OxeegenRole, { model?: string; noThinking?: true }> = {
   deckPages: { noThinking: true },
   layoutCheck: { noThinking: true },
+  imagePick: { noThinking: true },
   writer: { noThinking: true },
   proofing: { noThinking: true },
   compaction: { model: 'Oxee-instant' },

@@ -45,7 +45,12 @@ export {
   oxeegenEffortLevel,
   withOxeegenEffort,
 } from './oxee-effort'
-export { AI_MEDIA_PROVIDERS, imageGenerationAvailable, mediaAnalysisAvailable } from './media'
+export {
+  AI_MEDIA_PROVIDERS,
+  activeMediaConfig,
+  imageGenerationAvailable,
+  mediaAnalysisAvailable,
+} from './media'
 export { AI_SEARCH_PROVIDERS } from './search-settings'
 // OxeeOffice brand hook: the Oxeegen layer, browser-safe parts
 export {
