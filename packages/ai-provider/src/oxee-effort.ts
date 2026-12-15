@@ -25,8 +25,21 @@ import type { ThinkingEffort, ThinkingShape } from './thinking-effort'
 /** The levels offered, lowest first: No reasoning, Low, Extra High, Max. */
 export const OXEEGEN_EFFORT_LEVELS: readonly ThinkingEffort[] = ['none', 'low', 'xhigh', 'max']
 
-/** Used until the person picks a level for the model. */
+/** Used until the person picks a level for the model (Oxee Pro and Flash). */
 export const OXEEGEN_DEFAULT_EFFORT: ThinkingEffort = 'max'
+
+/**
+ * Models whose default differs: Oxee-max answers with reasoning off until a
+ * level is picked (it is strong enough without, and much faster).
+ */
+const OXEEGEN_MODEL_DEFAULT_EFFORT: Readonly<Record<string, ThinkingEffort>> = {
+  'oxee-max': 'none',
+}
+
+/** The level a model runs at until the person picks one. */
+export function oxeegenDefaultEffort(model: string): ThinkingEffort {
+  return OXEEGEN_MODEL_DEFAULT_EFFORT[model.trim().toLowerCase()] ?? OXEEGEN_DEFAULT_EFFORT
+}
 
 /** What the composer chip and Settings show for each level. */
 export const OXEEGEN_EFFORT_LABELS: Readonly<Record<string, string>> = {
@@ -45,14 +58,14 @@ export function oxeegenThinkingShape(model: string): ThinkingShape | null {
   return { kind: 'oxeegen', levels: OXEEGEN_EFFORT_LEVELS }
 }
 
-/** The level in force for this model (the pick, else Max), or null when it has no effort control. */
+/** The level in force for this model (the pick, else its default), or null when it has no effort control. */
 export function oxeegenEffortLevel(config: {
   model: string
   thinking?: Record<string, string> | undefined
 }): ThinkingEffort | null {
   if (!oxeegenThinkingShape(config.model)) return null
   const pick = config.thinking?.[config.model]
-  return OXEEGEN_EFFORT_LEVELS.find((level) => level === pick) ?? OXEEGEN_DEFAULT_EFFORT
+  return OXEEGEN_EFFORT_LEVELS.find((level) => level === pick) ?? oxeegenDefaultEffort(config.model)
 }
 
 /**

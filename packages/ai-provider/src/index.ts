@@ -117,6 +117,7 @@ export {
   OXEEGEN_DEFAULT_EFFORT,
   OXEEGEN_EFFORT_LABELS,
   OXEEGEN_EFFORT_LEVELS,
+  oxeegenDefaultEffort,
   oxeegenEffortLevel,
   oxeegenThinkingBody,
   withOxeegenEffort,

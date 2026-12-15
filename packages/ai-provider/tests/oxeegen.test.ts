@@ -106,23 +106,37 @@ describe('request bodies: the server configuration decides', () => {
       await api.streamForProvider('oxeegen', config, 'sys', [{ role: 'user', text: 'hi' }] as never, [tool] as never, 32768, cb as never)
       await api.streamForProvider('oxeegen', config, 'sys', [{ role: 'user', text: 'page' }] as never, [], 16384, cb as never)
       await api.chatForProvider('oxeegen', config, 'sys', 'ping')
+      const pro = { apiKey: 'k', model: 'Oxee-pro', baseUrl: US }
+      await api.streamForProvider('oxeegen', pro, 'sys', [{ role: 'user', text: 'hi' }] as never, [tool] as never, 32768, cb as never)
+      await api.chatForProvider('oxeegen', pro, 'sys', 'ping')
     } finally {
       vi.unstubAllGlobals()
     }
-    expect(bodies).toHaveLength(3)
+    expect(bodies).toHaveLength(5)
     for (const body of bodies) {
       expect(body).not.toHaveProperty('temperature')
       expect(body).not.toHaveProperty('max_tokens')
       expect(body).not.toHaveProperty('max_completion_tokens')
       expect(body).not.toHaveProperty('top_p')
+    }
+    // no level picked yet: Oxee-max runs with reasoning off (the chat-template switch)
+    for (const body of bodies.slice(0, 3)) {
       expect(body.model).toBe('Oxee-max')
-      // no level picked yet: Max
+      expect(body).not.toHaveProperty('reasoning_effort')
+      expect(body.chat_template_kwargs).toEqual({ enable_thinking: false })
+    }
+    // ... and Oxee-pro at Max
+    for (const body of bodies.slice(3)) {
+      expect(body.model).toBe('Oxee-pro')
       expect(body.reasoning_effort).toBe('max')
+      expect(body).not.toHaveProperty('chat_template_kwargs')
     }
     // streams also ask for the token count (the usage chips)
-    expect(Object.keys(bodies[0]!).sort()).toEqual(['messages', 'model', 'reasoning_effort', 'stream', 'stream_options', 'tools'])
+    expect(Object.keys(bodies[0]!).sort()).toEqual(['chat_template_kwargs', 'messages', 'model', 'stream', 'stream_options', 'tools'])
     expect(bodies[0]!.stream_options).toEqual({ include_usage: true })
-    expect(Object.keys(bodies[2]!).sort()).toEqual(['messages', 'model', 'reasoning_effort'])
+    expect(Object.keys(bodies[2]!).sort()).toEqual(['chat_template_kwargs', 'messages', 'model'])
+    expect(Object.keys(bodies[3]!).sort()).toEqual(['messages', 'model', 'reasoning_effort', 'stream', 'stream_options', 'tools'])
+    expect(Object.keys(bodies[4]!).sort()).toEqual(['messages', 'model', 'reasoning_effort'])
   })
 
   it('sends the picked level: No reasoning is the chat-template switch, the others reasoning_effort', async () => {
@@ -499,15 +513,21 @@ describe("upstream's AI settings schema check", () => {
     expect(junk?.providers.oxeegen).not.toHaveProperty('oxeegenNoThinking')
   })
 
-  it('offers No reasoning, Low, Extra High and Max for the Oxee models that reason, Max by default', async () => {
+  it('offers No reasoning, Low, Extra High and Max for the Oxee models that reason; Oxee-max defaults to No reasoning, Pro and Flash to Max', async () => {
     const { thinkingShapeFor } = await import('../src/thinking-effort')
-    for (const model of ['Oxee-max', 'Oxee-pro', 'Oxee-flash']) {
+    const defaults: Record<string, string> = { 'Oxee-max': 'none', 'Oxee-pro': 'max', 'Oxee-flash': 'max' }
+    for (const [model, fallback] of Object.entries(defaults)) {
       expect(thinkingShapeFor(model).levels).toEqual(['none', 'low', 'xhigh', 'max'])
-      expect(api.oxeegenEffortLevel({ model })).toBe('max')
+      expect(api.oxeegenDefaultEffort(model)).toBe(fallback)
+      expect(api.oxeegenEffortLevel({ model })).toBe(fallback)
       expect(api.oxeegenEffortLevel({ model, thinking: { [model]: 'low' } })).toBe('low')
       // a level the Oxee list does not offer reads as the default
-      expect(api.oxeegenEffortLevel({ model, thinking: { [model]: 'medium' } })).toBe('max')
+      expect(api.oxeegenEffortLevel({ model, thinking: { [model]: 'medium' } })).toBe(fallback)
     }
+    // a pick for another model does not change this one's default
+    expect(api.oxeegenEffortLevel({ model: 'Oxee-max', thinking: { 'Oxee-pro': 'max' } })).toBe('none')
+    // Max is still one pick away
+    expect(api.oxeegenEffortLevel({ model: 'Oxee-max', thinking: { 'Oxee-max': 'max' } })).toBe('max')
     for (const model of ['Oxee-instant', 'Oxee-ultra', 'claude-sonnet-5']) {
       expect(api.oxeegenEffortLevel({ model })).toBeNull()
     }
