@@ -77,7 +77,15 @@ async function launch(): Promise<{ app: ElectronApplication; samples: string; di
       GENOFFICE_LANG: 'en',
     },
   })
-  return { app, samples, dispose: () => rmSync(root, { recursive: true, force: true }) }
+  // a killed Electron's helpers can hold the profile for a moment: retry, then leave it to the OS
+  const dispose = () => {
+    try {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+    } catch {
+      /* temp folder */
+    }
+  }
+  return { app, samples, dispose }
 }
 
 async function frame(page: Page, height: number): Promise<CDPSession> {
@@ -168,6 +176,8 @@ async function main(): Promise<void> {
     await pdf.locator('button', { hasText: 'Redact area' }).first().click()
     await pdf.waitForTimeout(400)
     const target = pdf.locator('span', { hasText: 'SECRET ONE needs redaction.' }).first()
+    // 0.14.953 reads a PDF's pages from disk as they are shown: the text layer can come late
+    await target.waitFor({ timeout: 30_000 }).catch(() => {})
     const box = await target.boundingBox()
     if (!box) throw new Error('redaction target not found')
     await pdf.mouse.move(box.x - 4, box.y - 3)
@@ -178,7 +188,10 @@ async function main(): Promise<void> {
     const pdfCdp = await frame(pdf, 860)
     await shot(pdfCdp, 'pdf-redact')
   } finally {
-    await app.close().catch(() => {})
+    // the redacted PDF is unsaved: since 0.14.953 closing waits on its save prompt
+    const proc = app.process()
+    await Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(r, 15_000))])
+    if (proc.exitCode === null) proc.kill()
     dispose()
   }
 }

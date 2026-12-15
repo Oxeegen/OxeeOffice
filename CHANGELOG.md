@@ -5,6 +5,69 @@ What changed in each OxeeOffice release. Installers are on the
 
 ---
 
+## OxeeOffice 0.14.953 — 2026-12-15
+
+Windows x64, Linux x64, macOS (Apple silicon)
+
+### New: Whiteboard
+
+- A seventh editor, **AI Whiteboard** (`.whiteboard`). Describe a system, a process or a
+  team and the AI draws it as objects you can move and restyle: flowcharts, swimlanes,
+  org charts, mind maps, layered architecture and sequence diagrams. Ask again and it
+  recolors, moves, connects or annotates what is there; the reply lists the changes, and
+  nothing moves until you apply them.
+- Visio `.vsdx` and `.vsdm` drawings open as editable boards (the Visio file is never
+  changed); Mermaid, draw.io and Excalidraw files import. A board exports to PNG, SVG,
+  PDF or Visio, or goes straight onto a Docs page or a Slides slide.
+- The command line and the MCP server read and change boards too.
+
+### New in the editors
+
+- **Docs and PDF:** **Selection only** AI requests work on the selected text alone and
+  leave the rest of the document untouched; in PDF, **Select region for AI** asks about
+  a box you drag on the page.
+- **Docs:** formatting marks show an arrow on tabs and a degree sign on non-breaking
+  spaces; right-clicking selected table cells keeps the selection; a document of very
+  large tables opens in Read Mode; exact line spacing holds with larger text and inline
+  pictures; PDF export shows its progress over the document and no longer piles up
+  memory; tracked deletions in a table of contents inside a content control are kept.
+- **PDF:** large files open by reading only what each page needs, and a save appends
+  the changed pages instead of rewriting the file; pictures keep their colours in dark
+  mode.
+- **Sheets:** the formula being built shows in its target cell, as in Excel; merge and
+  unmerge behave as in Excel; printing selected pages builds only those pages;
+  Backspace and Delete remove one character in Arabic words; `R` and `C` are refused as
+  defined names; the selection's Ask AI button can be dismissed; clearing a cell also
+  removes the picture placed in it.
+- **Slides:** row and column commands while editing a table cell; a duplicated or
+  pasted chart gets its own data; chart date categories spell out month and weekday
+  names.
+
+### App
+
+- Home: **Star all files in this folder** puts a whole folder in Ask AI's scope at once.
+- The Home tab stays at the start of the tab bar, and **Settings → General → Stay on
+  Home when opening a document** keeps you there when opening files.
+- A document whose editor crashes (for example out of memory) is reported, with Reopen
+  or Close Document, instead of leaving a blank tab.
+- A ribbon wider than its window gets arrows at its edges.
+- Opening a document no longer freezes the app when a project lists a file on an
+  unreachable network share.
+
+### Oxeegen AI
+
+- **Oxee Max now starts with No reasoning**: fast, and strong enough for most work.
+  Pick Low, Extra High or Max from the chip beside the model whenever a task needs more
+  thought; the pick is kept per model. Oxee Pro and Flash still start at Max, and a
+  level you already picked is kept.
+- The Whiteboard's AI panel uses the model in the picker and its reasoning level, like
+  every other editor.
+- Slide pages, photo picks, the layout check, the writers, grammar check and synonyms
+  still run with reasoning off; Brave search and OpenAI `gpt-image-2.5-flare` images
+  are unchanged.
+
+---
+
 ## OxeeOffice 0.14.625 — 2026-12-09
 
 Windows x64, Linux x64, **macOS (Apple silicon)**
