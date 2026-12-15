@@ -305,6 +305,7 @@ function assertModuleTreesPresent() {
     '../pdf/out',
     '../markdown/out',
     '../html/out',
+    '../whiteboard/out',
     '../../packages/cli/dist/genoffice.cjs',
     '../../packages/cli/dist/node_modules/jsdom',
   ]) {
@@ -394,7 +395,7 @@ function ensureThirdPartyNotices() {
 // 97-2003 .doc/.dot it would hijack the system editor, so Windows leaves those
 // out (mac/Linux still declare them for Open With). GenOffice opens .doc/.dot
 // through its own Open dialog on every platform.
-const WIN_OPEN_WITH_ONLY_EXTS = new Set(['txt', 'json', 'doc', 'dot', 'ppt'])
+const WIN_OPEN_WITH_ONLY_EXTS = new Set(['txt', 'json', 'doc', 'dot', 'ppt', 'vsdx', 'vsdm'])
 const FILE_ASSOCIATIONS = [
   {
     ext: 'docx',
@@ -585,6 +586,28 @@ const FILE_ASSOCIATIONS = [
     icon: 'html',
     mimeType: 'text/html',
   },
+  {
+    ext: 'whiteboard',
+    name: 'AI Whiteboard Document',
+    role: 'Editor',
+    icon: 'whiteboard',
+    mimeType: 'application/x-genoffice-whiteboard',
+  },
+  {
+    // import-only: opens as an unsaved whiteboard, GenOffice never writes Visio files
+    ext: 'vsdx',
+    name: 'Visio Drawing',
+    role: 'Viewer',
+    icon: 'whiteboard',
+    mimeType: 'application/vnd.ms-visio.drawing',
+  },
+  {
+    ext: 'vsdm',
+    name: 'Visio Macro-Enabled Drawing',
+    role: 'Viewer',
+    icon: 'whiteboard',
+    mimeType: 'application/vnd.ms-visio.drawing.macroEnabled.12',
+  },
 ]
 
 const config = {
@@ -631,6 +654,7 @@ const config = {
       from: '../html/out',
       to: 'modules/html',
     },
+    { from: '../whiteboard/out', to: 'modules/whiteboard' },
     // PDF text editing engines: the bundled main resolves these under
     // Resources/wasm when node_modules is absent (apps/pdf/src/main/wasm-path.ts)
     {
@@ -839,6 +863,16 @@ const config = {
         filter: ['*.docx', '*.xlsx', '*.pptx'],
       },
     ],
+  },
+  // Read by AppImage managers; the update source itself is the .upd_info
+  // section written by scripts/linux-appimage-update-info.cjs.
+  appImage: {
+    desktop: {
+      entry: {
+        'X-AppImage-Homepage': 'https://github.com/genspark-ai/genoffice',
+        'X-AppImage-UpdateURL': 'https://github.com/genspark-ai/genoffice',
+      },
+    },
   },
   // Same "@genoffice/shell" problem as executableName above: the default deb
   // artifact name derives from package.json "name", and the scope's "/" makes

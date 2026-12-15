@@ -1,3 +1,14 @@
+export {
+  GensparkPanel,
+  GensparkChat,
+  GensparkEmptyState,
+  GensparkComposer,
+  GensparkLoginButton,
+  GensparkRetryIcon,
+  GensparkMark,
+  IconSidebarCollapse,
+  IconNewChat,
+} from './GensparkPanel'
 export { shortFileError } from './file-error'
 export { AiPanelSideButton } from './AiPanelSideButton'
 export { AiComposer } from './AiComposer'
@@ -94,8 +105,11 @@ export {
   type RibbonCollapseLabels,
   type RibbonDensity,
 } from './ribbon-collapse'
+export { RibbonEdgeScroll, ribbonEdges, type RibbonEdges } from './ribbon-edge-scroll'
+export { ribbonMotionRunning, withRibbonMotion, type RibbonMotionSpec } from './ribbon-fit-motion'
 export { AiTypingIndicator } from './AiTypingIndicator'
 export { IconSend, IconStop, type IconProps } from './icons'
+export { InkPenGlyph, type InkPenGlyphKind } from './ink-pen-glyph'
 export { Markdown, type MarkdownNav } from './Markdown'
 export { FILE_NAV_SCHEME, createFileNav, fileNavHref, parseFileNavHref } from './file-nav'
 export { isSymbolFontFamily } from './symbol-fonts'

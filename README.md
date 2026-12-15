@@ -81,7 +81,7 @@ details and requirements in [Download](#download).
 
 ## The apps
 
-Six editors, one AI panel, a file search reranked by TypeSafe Jev, an Ask AI that
+Seven editors, one AI panel, a file search reranked by TypeSafe Jev, an Ask AI that
 answers from your starred files with sources, and a command line for your coding
 agent.
 
@@ -280,11 +280,34 @@ while you watch.
 </tr>
 </table>
 
+### 11 · Whiteboard — one sentence to a diagram, and the AI keeps editing it
+
+Describe a system, a process or a team and the AI draws it on the board as objects
+you can move and restyle: flowcharts, swimlanes, org charts, mind maps, layered
+architecture and sequence diagrams. Ask again and it recolors, moves, connects or
+annotates what is already there; the reply lists the changes, and nothing moves until
+you apply them. Visio `.vsdx` drawings open as editable objects, Mermaid, draw.io and
+Excalidraw files import, and a board exports to PNG, SVG, PDF or Visio — or goes
+straight onto a Docs page or a Slides slide.
+
+<img src="docs/assets/readme/whiteboard-ai-motion.webp" alt="Time-lapse of the whiteboard: one sentence in the AI panel becomes a four-tier online-store architecture diagram with clients, an API gateway, three services and their databases; a second request turns the payment path orange and adds a sticky note; the export panel then inserts the board into a new Slides deck" width="100%">
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/readme/whiteboard-ai-edit.webp" alt="The whiteboard: the architecture diagram with the payment service, its database and their connectors in orange and a yellow sticky note beside it, next to the AI panel showing the request and the applied changes"></td>
+<td width="50%"><img src="docs/assets/readme/whiteboard-into-slides.webp" alt="Slides: a new presentation whose first slide holds the picture of the whiteboard architecture diagram, selected, with the whiteboard still open in the tab next to it"></td>
+</tr>
+<tr>
+<td><b>Edit by asking</b> — “Make everything on the payment path orange, and add a sticky note beside the diagram.” The reply lists what will change (<i>Edit 4 · Add 1</i>) and nothing moves until you apply it.</td>
+<td><b>From the board into a deck</b> — Export board → Insert into Slides puts a picture of the board on a slide. The same panel exports PNG, SVG, PDF and Visio <code>.vsdx</code>.</td>
+</tr>
+</table>
+
 ## Why OxeeOffice
 
 - **Runs on Oxeegen.** AI on Oxeegen's own inference, with the region endpoint
   configurable per user — no third-party account or subscription.
-- **Yours to run.** Native apps for Windows and Linux; files stay on your disk
+- **Yours to run.** Native apps for macOS, Windows and Linux; files stay on your disk
   and every edit, save and conversion happens on your machine.
 - **Real Office files.** Native `.docx`, `.xlsx` and `.pptx`, byte-preserving:
   the parts of a file you did not touch are copied exactly as they were.
@@ -294,6 +317,8 @@ while you watch.
 - **PDF done properly.** Edit text inside the page, and convert PDF to Word,
   Excel or PowerPoint on-device, with system OCR for scans.
 - **Markdown and HTML too**, with the same AI panel and local export to Word.
+- **Diagrams too.** A whiteboard the AI draws on from one sentence, with Visio,
+  Mermaid, draw.io and Excalidraw import.
 - **Search that finds the answer, not the keyword.** Full-text search over every
   document in your folders, indexed on-device, with optional reranking by
   TypeSafe Jev.
@@ -314,8 +339,8 @@ endpoint. In **Settings → AI Model**, pick your region (**US** or **EU** — e
 its own keys) and paste your Oxeegen API key; the endpoint is filled in for you.
 Switch models any time from the picker in each AI panel's composer, and set how much
 Oxee Max, Pro and Flash reason with the chip beside it — **No reasoning**, **Low**,
-**Extra High** or **Max** (the default), also under Settings → AI Model and saved for
-each model. The model plans at that level, then writes slides, picks their photos,
+**Extra High** or **Max**, also under Settings → AI Model and saved for each model.
+Oxee Max starts at No reasoning, Pro and Flash at Max. The model plans at that level, then writes slides, picks their photos,
 checks slide layout and writes long documents with reasoning off. Ask AI on the home screen uses the same
 settings.
 Keys are never bundled, because releases are public.
@@ -566,8 +591,8 @@ chmod +x OxeeOffice-<version>.AppImage
 
 ## How it works
 
-Seven Electron apps — Docs, Sheets, Slides, PDF, Markdown, HTML and the tabbed
-shell — share one engine layer of pure TypeScript packages plus a Rust sidecar
+Eight Electron apps — Docs, Sheets, Slides, PDF, Markdown, HTML, Whiteboard and the
+tabbed shell — share one engine layer of pure TypeScript packages plus a Rust sidecar
 for `.xlsx`. The original file is always the source of truth: edits are applied
 as narrow patches, and everything the editor did not touch survives the round
 trip untouched.

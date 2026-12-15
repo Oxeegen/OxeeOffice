@@ -258,6 +258,9 @@ const homeApi: HomeApi = {
   async newMarkdown(opts) {
     await ipcRenderer.invoke(HOME_CHANNELS.newMarkdown, opts)
   },
+  async newWhiteboard(opts) {
+    await ipcRenderer.invoke(HOME_CHANNELS.newWhiteboard, opts)
+  },
   async newHtml(opts) {
     await ipcRenderer.invoke(HOME_CHANNELS.newHtml, opts)
   },
@@ -269,6 +272,10 @@ const homeApi: HomeApi = {
   },
   async unstarPaths(paths) {
     await ipcRenderer.invoke(HOME_CHANNELS.unstarPaths, paths)
+  },
+  async starFolderFiles(dir) {
+    const count: unknown = await ipcRenderer.invoke(HOME_CHANNELS.starFolderFiles, dir)
+    return typeof count === 'number' ? count : 0
   },
   async revealPath(path) {
     if (typeof path !== 'string' || !path) throw new Error('Invalid path.')
@@ -470,6 +477,13 @@ const homeApi: HomeApi = {
   async setTabSleepEnabled(on) {
     if (typeof on !== 'boolean') throw new Error('Invalid tab sleep setting.')
     await ipcRenderer.invoke(HOME_CHANNELS.setTabSleepEnabled, on)
+  },
+  async getStayOnHome() {
+    return (await ipcRenderer.invoke(HOME_CHANNELS.getStayOnHome)) === true
+  },
+  async setStayOnHome(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid stay-on-Home setting.')
+    await ipcRenderer.invoke(HOME_CHANNELS.setStayOnHome, on)
   },
   async getRestoreLastSession() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getRestoreLastSession)

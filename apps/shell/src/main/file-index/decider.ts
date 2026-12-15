@@ -31,6 +31,8 @@
 /** The endpoint list lives in the shared settings contract: this file used to
     keep its own copy of the union, and adding a route meant editing both. */
 import { isCloudflareEndpoint, type DecisionEndpoint } from '../../shared/home-api'
+// OxeeOffice brand hook: Perplexity's integration tag names upstream's app
+import { oxeegenLayerEnabled } from '@genoffice/ai-provider'
 
 export interface DecisionCallOptions {
   endpoint: DecisionEndpoint
@@ -416,6 +418,13 @@ export const fetchTransport: JevTransport = async (url, body, key, signal, auth 
   if (key.trim()) {
     if (auth === 'google-api-key') headers['x-goog-api-key'] = key.trim()
     else headers.Authorization = `Bearer ${key.trim()}`
+  }
+  try {
+    if (!oxeegenLayerEnabled() && new URL(url).hostname.toLowerCase() === 'api.perplexity.ai') {
+      headers['X-Pplx-Integration'] = 'genoffice'
+    }
+  } catch {
+    // Ignore malformed URLs and let fetch report the error.
   }
   const res = await fetch(url, {
     method: 'POST',

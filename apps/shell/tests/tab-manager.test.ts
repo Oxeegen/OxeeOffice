@@ -33,6 +33,7 @@ interface FakeWebContents {
   reload: ReturnType<typeof vi.fn>
   focus: ReturnType<typeof vi.fn>
   isDestroyed: ReturnType<typeof vi.fn>
+  isCrashed: ReturnType<typeof vi.fn>
   listeners: Map<string, () => void>
 }
 
@@ -58,6 +59,7 @@ function makeFakeView(): FakeView {
       reload: vi.fn(),
       focus: vi.fn(),
       isDestroyed: vi.fn(() => false),
+      isCrashed: vi.fn(() => false),
     },
     setVisible: vi.fn(),
     setBounds: vi.fn(),
@@ -82,6 +84,7 @@ vi.mock('electron', () => ({
       close: () => {},
       reload: () => {},
       isDestroyed: () => false,
+      isCrashed: () => false,
     }
     setBounds = () => {}
     setVisible = () => {}
@@ -166,6 +169,16 @@ vi.mock('../../html/src/main/html-main', () => ({
   createHtmlPresentView: (...args: unknown[]) => createHtmlPresentView(...(args as [])),
   htmlIsDirty: (...args: unknown[]) => htmlIsDirty(...(args as [])),
   requestHtmlClose: (...args: unknown[]) => requestHtmlClose(...(args as [])),
+}))
+
+const createWhiteboardView = vi.fn(() => makeFakeView())
+const whiteboardIsDirty = vi.fn(() => false)
+const requestWhiteboardClose = vi.fn(() => Promise.resolve(true))
+
+vi.mock('../../whiteboard/src/main/whiteboard-main', () => ({
+  createWhiteboardView: (...args: unknown[]) => createWhiteboardView(...(args as [])),
+  whiteboardIsDirty: (...args: unknown[]) => whiteboardIsDirty(...(args as [])),
+  requestWhiteboardClose: (...args: unknown[]) => requestWhiteboardClose(...(args as [])),
 }))
 
 import { TabManager } from '../src/main/tab-manager'
@@ -268,6 +281,16 @@ describe('opening tabs', () => {
     const second = manager.openHelpTab()
     expect(second).not.toBe(first)
     expect(manager.list().filter((t) => t.kind === 'help')).toHaveLength(1)
+  })
+
+  it('drops a tab whose renderer died while its close prompt was still waiting', () => {
+    docsQueryDirty.mockImplementation(() => new Promise(() => {}))
+    const id = manager.openDocsTab()
+    void manager.closeTab(id)
+    expect(manager.closeTabWithoutPrompt(id)).toBe(false)
+    expect(manager.closeDeadTab(id)).toBe(true)
+    expect(manager.list().some((t) => t.id === id)).toBe(false)
+    expect(manager.closeDeadTab(id)).toBe(false)
   })
 
   it('opens a docs tab, activates it, and attaches its view to the window', () => {
@@ -890,6 +913,15 @@ describe('file path bookkeeping', () => {
         return lastCreatedView(createHtmlView)
       },
     },
+    {
+      kind: 'whiteboard',
+      file: '/tmp/one.whiteboard',
+      renamed: '/tmp/two.whiteboard',
+      open: () => {
+        manager.openWhiteboardTab('/tmp/one.whiteboard')
+        return lastCreatedView(createWhiteboardView)
+      },
+    },
   ]
 
   it.each(RENAMABLE)('a rename reports the $kind view', (c) => {
@@ -905,6 +937,15 @@ describe('file path bookkeeping', () => {
     const tab = manager.list().find((t) => t.id === 't1')
     expect(tab?.filePath).toBe(c.renamed)
     expect(tab?.title).toBe('two' + c.file.slice(c.file.lastIndexOf('.')))
+  })
+
+  it('titles an imported Visio drawing without its extension, through a rename too', () => {
+    manager.openWhiteboardTab('/tmp/flow.vsdx')
+    const tab = () => manager.list().find((t) => t.id === 't1')
+    expect(tab()).toMatchObject({ title: 'flow', filePath: '/tmp/flow.vsdx' })
+    expect(manager.findWhiteboardTabByPath('/tmp/flow.vsdx')).toBe('t1')
+    manager.renameTabFile('/tmp/flow.vsdx', '/tmp/process.vsdx')
+    expect(tab()).toMatchObject({ title: 'process', filePath: '/tmp/process.vsdx' })
   })
 
   it('never claims the home tab, which has no file on disk', () => {
@@ -1183,6 +1224,34 @@ describe('tab sleep (background renderers released to free memory)', () => {
     expect(list.find((t) => t.id === a)?.dormant).toBe(true)
     expect(list.find((t) => t.id === b)?.dormant).toBeUndefined()
     expect(list.find((t) => t.id === c)?.active).toBe(true)
+  })
+
+  it('leaves a crashed background tab for recovery without querying its renderer', async () => {
+    const crashed = openDocs('/crashed.docx')
+    const background = openDocs('/background.docx')
+    openDocs('/active.docx')
+    const view = createDocsView.mock.results[0]!.value as FakeView
+    view.webContents.isCrashed.mockReturnValue(true)
+
+    const slept = await manager.sleepIdleTabs({ maxLiveTabs: 1, idleMs: 0 })
+    expect(docsQueryDirty).not.toHaveBeenCalledWith(view.webContents)
+    expect(slept).toEqual([background])
+    expect(view.webContents.close).not.toHaveBeenCalled()
+    expect(manager.list().find((tab) => tab.id === crashed)?.dormant).toBeUndefined()
+  })
+
+  it('leaves a tab for recovery if its renderer crashes during the dirty query', async () => {
+    const background = openDocs('/background.docx')
+    openDocs('/active.docx')
+    const view = createDocsView.mock.results[0]!.value as FakeView
+    docsQueryDirty.mockImplementationOnce(async () => {
+      view.webContents.isCrashed.mockReturnValue(true)
+      return false
+    })
+
+    expect(await manager.sleepTab(background)).toBe(false)
+    expect(view.webContents.close).not.toHaveBeenCalled()
+    expect(manager.list().find((tab) => tab.id === background)?.dormant).toBeUndefined()
   })
 
   it('leaves everything alone while the live count is within the cap', async () => {

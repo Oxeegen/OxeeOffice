@@ -62,6 +62,10 @@ is rewritten after `build:all` and before packaging:
   never shown to users, but renaming one side breaks font loading. The protected set
   is derived from what the build's CSS declares, because a hand-kept list went stale
   within one release.
+- **CSS attribute selectors follow their literal.** A stylesheet that selects
+  `[aria-label='Genspark AI']` (the Whiteboard's AI button, 0.14.953) would stop
+  matching once the label is renamed, so the values of attribute selectors get the same
+  rules; the rest of the CSS is left alone.
 - **Module paths and object keys are reported, never rewritten.**
 
 `scan-visible-names.mjs --fail` then proves nothing visible survived, and
@@ -102,8 +106,8 @@ never runs:
   Max output tokens field is hidden for Oxeegen because it has no effect. The one field
   added is the reasoning-off switch for execution steps (below).
 - **One model, reasoning switched per step** (`OXEEGEN_ROLES` in `oxeegen.ts`). Every
-  step uses the model in the picker. Planning keeps reasoning on: the chat agent, Slides
-  style and outline, the HTML brief. Steps that carry out a plan turn it off with
+  step uses the model in the picker. Planning runs at the picked reasoning level (below):
+  the chat agent, Slides style and outline, the HTML brief, Ask AI. Steps that carry out a plan turn it off with
   `chat_template_kwargs: {enable_thinking: false}` (the only switch the Oxee vLLM models
   honour): Slides page specs and their correction rounds, the Slides photo picks (a
   vision call that must answer within seconds), the Slides layout check, the Docs /
@@ -114,6 +118,15 @@ never runs:
   compacted runs on **Oxee-instant**, in every editor (tagged in agent-core, routed in the
   shell's `ai:stream` handler in `docs-main.ts`; the standalone Slides/Sheets dev handlers
   are not routed). Upstream's Slides swap to a larger Anthropic model is off.
+- **Reasoning level per model** (`oxee-effort.ts`). Oxee Max, Pro and Flash take
+  **No reasoning** (`chat_template_kwargs: {enable_thinking: false}`), **Low**,
+  **Extra High** or **Max** (top-level `reasoning_effort`), picked from the chip beside
+  the model in every composer or in Settings, and stored per model in the provider's
+  `thinking` map. Until a level is picked, Oxee Max runs with **No reasoning** and Pro
+  and Flash at **Max** (`oxeegenDefaultEffort`). Planning steps run at that level;
+  the execution steps above stay off whatever is picked. Oxee-instant gets no effort
+  field (it turns slow and verbose with one) and Oxee-ultra ignores the off switch, so
+  neither is offered a level.
 - **Slides pages are written one at a time**, each request carrying the JSON specs of the
   pages already written (`oxee-deck-references.ts`: page 1 plus the most recent pages,
   24k characters). Upstream writes 2 pages in parallel from the style text alone; pages
@@ -186,7 +199,9 @@ comment `OxeeOffice brand hook`.
 | `apps/shell/src/renderer/src/SettingsModal.tsx` | Account section hidden, opens on AI Model; US/EU region rows; no cloud-tools or analytics switch; Oxeegen and Brave hints. |
 | `apps/shell/src/renderer/src/{Home,Onboarding,provider-logos}.tsx` | Sidebar button is Settings; no GenTeam/credits slide or analytics notice; Oxeegen logo. |
 | `apps/shell/tests/privacy-doc.test.ts` | Asserts PRIVACY.md's no-analytics statement instead of an event list. |
-| AI panels and ribbon icons of docs, sheets, slides, pdf, markdown, html | `GensparkMark` renders the Oxee mark. |
+| AI panels and ribbon icons of sheets, slides, pdf, markdown, html; `packages/ui/src/GensparkPanel.tsx` (the shared panel of Docs and Whiteboard, since 0.14.953) | `GensparkMark` renders the Oxee mark. |
+| `apps/shell/src/main/file-index/decider.ts` | No `X-Pplx-Integration: genoffice` tag on the reranker's Perplexity calls. |
+| `apps/shell/electron-builder.brand.cjs` (brand file) | AppImage desktop entry (upstream's names its repository); `x-oxeeoffice-whiteboard` MIME id. |
 | `packages/ui/src/index.ts`, `provider-logos.tsx` | Oxee mark export; Oxeegen logo in the shared provider logos (model picker, Settings). |
 | `packages/ai-provider/src/ai-settings-guard.ts` | The settings schema check keeps the per-request reasoning switch. |
 | `apps/markdown/src/renderer/styles.css` | Page width 90% instead of 860px. |

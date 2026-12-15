@@ -9,6 +9,7 @@ export const BUILT_ROOTS = [
   'apps/pdf/out',
   'apps/markdown/out',
   'apps/html/out',
+  'apps/whiteboard/out',
   'packages/cli/dist/genoffice.cjs',
 ]
 

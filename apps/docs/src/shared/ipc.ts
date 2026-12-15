@@ -407,6 +407,7 @@ export type McpEditorCommand =
   | 'replace_blocks'
   | 'apply_ops'
   | 'insert_picture'
+  | 'insert_picture_at_selection'
   | 'read_document'
   | 'read_blocks'
   | 'save_document'
@@ -738,6 +739,10 @@ export interface DesktopApi {
     pageHeightTwips: number,
     scale?: number,
   ): Promise<{ ok: boolean; base64?: string; error?: string }>
+  /** Collect the style and layout garbage print jobs leave in this renderer */
+  collectPrintGarbage(): Promise<void>
+  /** What the window shows now, as a JPEG data URL; null when it cannot be taken. */
+  captureWindow(): Promise<string | null>
   /** Merge grouped PDF fragments in order and write to disk (missing outPath opens
    *  the save dialog; a given outPath must come from a previous export dialog) */
   saveMergedPdf(

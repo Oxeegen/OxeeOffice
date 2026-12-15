@@ -88,7 +88,7 @@ détails et prérequis dans la section [Télécharger](#download).
 
 ## Les applications
 
-Six éditeurs, un seul panneau IA, une recherche de fichiers reclassée par TypeSafe
+Sept éditeurs, un seul panneau IA, une recherche de fichiers reclassée par TypeSafe
 Jev, un « Demander à l'IA » qui répond à partir de vos favoris en citant ses sources,
 et une ligne de commande pour votre agent de codage.
 
@@ -294,11 +294,35 @@ regardez.
 </tr>
 </table>
 
+### 11 · Tableau blanc — d’une phrase à un diagramme, que l’IA continue de modifier
+
+Décrivez un système, un processus ou une équipe et l’IA le dessine sur le tableau sous
+forme d’objets que vous pouvez déplacer et restyler : logigrammes, couloirs,
+organigrammes, cartes mentales, architectures en couches et diagrammes de séquence.
+Demandez encore et elle recolore, déplace, relie ou annote ce qui s’y trouve déjà ; la
+réponse liste les changements, et rien ne bouge tant que vous ne les appliquez pas. Les
+dessins Visio `.vsdx` s’ouvrent en objets modifiables, les fichiers Mermaid, draw.io et
+Excalidraw s’importent, et un tableau s’exporte en PNG, SVG, PDF ou Visio — ou part
+directement dans une page Docs ou une diapositive Slides.
+
+<img src="../assets/readme/whiteboard-ai-motion.webp" alt="Accéléré du tableau blanc : une phrase dans le panneau IA devient un diagramme d’architecture de boutique en ligne à quatre niveaux ; une deuxième demande passe le chemin de paiement en orange et ajoute un pense-bête ; le panneau d’export insère ensuite le tableau dans une nouvelle présentation Slides" width="100%">
+
+<table>
+<tr>
+<td width="50%"><img src="../assets/readme/whiteboard-ai-edit.webp" alt="Le tableau blanc : le diagramme d’architecture avec le chemin de paiement en orange et un pense-bête, à côté du panneau IA et des modifications appliquées"></td>
+<td width="50%"><img src="../assets/readme/whiteboard-into-slides.webp" alt="Slides : une nouvelle présentation avec l’image du diagramme du tableau sur la première diapositive"></td>
+</tr>
+<tr>
+<td><b>Modifier en demandant</b> — « Passe en orange tout ce qui se trouve sur le chemin de paiement et ajoute un pense-bête à côté du diagramme. » La réponse liste ce qui va changer (<i>Edit 4 · Add 1</i>) et rien ne bouge tant que vous n’appliquez pas.</td>
+<td><b>Du tableau à la présentation</b> — Export board → Insert into Slides place une image du tableau sur une diapositive. Le même panneau exporte en PNG, SVG, PDF et Visio <code>.vsdx</code>.</td>
+</tr>
+</table>
+
 ## Pourquoi OxeeOffice
 
 - **Propulsé par Oxeegen.** L'IA tourne sur l'inférence d'Oxeegen, avec un point de
   terminaison régional configurable par utilisateur — sans compte ni abonnement tiers.
-- **À vous de l'exécuter.** Applications natives pour Windows et Linux ; les fichiers
+- **À vous de l'exécuter.** Applications natives pour macOS, Windows et Linux ; les fichiers
   restent sur votre disque et chaque modification, enregistrement et conversion
   s'effectue sur votre machine.
 - **De vrais fichiers Office.** `.docx`, `.xlsx` et `.pptx` natifs, préservés à
@@ -310,6 +334,8 @@ regardez.
 - **Le PDF, sérieusement.** Modifiez le texte à l'intérieur de la page, et convertissez
   un PDF en Word, Excel ou PowerPoint en local, avec l'OCR du système pour les scans.
 - **Markdown et HTML aussi**, avec le même panneau IA et un export local vers Word.
+- **Les diagrammes aussi.** Un tableau blanc sur lequel l’IA dessine à partir d’une
+  phrase, avec import Visio, Mermaid, draw.io et Excalidraw.
 - **Une recherche qui trouve la réponse, pas le mot-clé.** Recherche plein texte dans
   tous les documents de vos dossiers, indexés en local, avec un reclassement
   facultatif par TypeSafe Jev.
@@ -332,8 +358,8 @@ terminaison compatible OpenAI. Dans **Paramètres → Modèle IA**, choisissez v
 point de terminaison est renseigné pour vous. Changez de modèle à tout moment depuis le
 sélecteur placé dans la zone de saisie de chaque panneau IA, et réglez le raisonnement
 d'Oxee Max, Pro et Flash avec la pastille voisine — **No reasoning** (sans
-raisonnement), **Low**, **Extra High** ou **Max** (par défaut), aussi dans Paramètres →
-Modèle IA et enregistré pour chaque modèle. Le modèle planifie à ce niveau, puis rédige
+raisonnement), **Low**, **Extra High** ou **Max**, aussi dans Paramètres → Modèle IA
+et enregistré pour chaque modèle. Oxee Max démarre sans raisonnement, Pro et Flash à Max. Le modèle planifie à ce niveau, puis rédige
 les diapositives, choisit leurs photos, vérifie leur mise en page et rédige les longs
 documents avec le raisonnement désactivé. Demander à l'IA, sur l'écran d'accueil, utilise les mêmes
 réglages.
@@ -609,8 +635,8 @@ chmod +x OxeeOffice-<version>.AppImage
 
 ## Fonctionnement
 
-Sept applications Electron — Docs, Sheets, Slides, PDF, Markdown, HTML et la fenêtre à
-onglets qui les réunit — partagent une même couche moteur faite de paquets TypeScript
+Huit applications Electron — Docs, Sheets, Slides, PDF, Markdown, HTML, Whiteboard et
+la fenêtre à onglets qui les réunit — partagent une même couche moteur faite de paquets TypeScript
 purs, plus un sidecar Rust pour le `.xlsx`. Le fichier d'origine fait toujours foi :
 les modifications sont appliquées sous forme de correctifs ciblés, et tout ce que
 l'éditeur n'a pas touché traverse l'aller-retour intact.

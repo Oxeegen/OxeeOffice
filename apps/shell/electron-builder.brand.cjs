@@ -47,6 +47,13 @@ const config = {
   // app.getName() returns, which names the window class, the userData folder
   // (%APPDATA%\OxeeOffice, ~/.config/OxeeOffice) and the Windows taskbar entry.
   // Without it the renamed installer still runs as "GenOffice" underneath.
+  // the MIME ids register with the desktop (Linux shared-mime-info, macOS UTIs)
+  fileAssociations: (upstream.fileAssociations ?? []).map((assoc) =>
+    typeof assoc.mimeType === 'string' && assoc.mimeType.includes('x-genoffice-')
+      ? { ...assoc, mimeType: assoc.mimeType.replace('x-genoffice-', 'x-oxeeoffice-') }
+      : assoc,
+  ),
+
   extraMetadata: {
     ...upstream.extraMetadata,
     productName: brand.productName,
@@ -115,6 +122,16 @@ const config = {
   appImage: {
     ...upstream.appImage,
     artifactName: 'OxeeOffice-${version}.${ext}',
+    // the AppImage's desktop options replace linux.desktop (shallow merge), and
+    // upstream's point AppImage managers at its own repository
+    desktop: {
+      entry: {
+        Name: brand.productName,
+        Comment: 'AI office suite',
+        'X-AppImage-Homepage': brand.homepage,
+        'X-AppImage-UpdateURL': brand.homepage,
+      },
+    },
   },
   // Package names are permanent: apt/dnf treat a later rename as an unrelated
   // app, which breaks upgrades. They are oxeeoffice from the first release.

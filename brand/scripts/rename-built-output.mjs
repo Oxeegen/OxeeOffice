@@ -14,7 +14,9 @@
 //
 //   JS    string literals and template chunks only (see rename/core.mjs)
 //   HTML  text outside <!-- comments -->
-//   CSS   left alone: only comments and @font-face aliases carry the names
+//   CSS   attribute-selector values only, e.g. [aria-label='Genspark AI']: they
+//         must follow the JS literal they select (0.14.953's whiteboard styles its
+//         AI button that way); comments and @font-face aliases stay as they are
 
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs'
 import { join, relative, extname } from 'node:path'
@@ -47,7 +49,9 @@ if (missingRoots.length) {
 const declared = collectFontAliases(BUILT_ROOTS.map((r) => join(ROOT, r)))
 protectFontAliases(declared)
 
-let js = 0, html = 0, literals = 0
+let js = 0, html = 0, css = 0, literals = 0
+// [attr='value'] / [attr="value"] / [attr*='value'] ...
+const ATTR_SELECTOR = /\[([\w-]+)([~|^$*]?=)(['"])([^'"\n]*)\3/g
 const skipped = []
 for (const r of BUILT_ROOTS) {
   for (const p of files(join(ROOT, r))) {
@@ -63,11 +67,17 @@ for (const r of BUILT_ROOTS) {
       // rewrite only the text between comments
       const out = src.split(/(<!--[\s\S]*?-->)/).map((part, i) => (i % 2 ? part : applyRules(part))).join('')
       if (out !== src) { writeFileSync(p, out); html++ }
+    } else if (ext === '.css') {
+      const src = readFileSync(p, 'utf8')
+      const out = src.split(/(\/\*[\s\S]*?\*\/)/)
+        .map((part, i) => (i % 2 ? part : part.replace(ATTR_SELECTOR, (m, attr, op, q, value) => `[${attr}${op}${q}${applyRules(value)}${q}`)))
+        .join('')
+      if (out !== src) { writeFileSync(p, out); css++ }
     }
   }
 }
 
-console.log(`rename: ${literals} literals in ${js} JS files, ${html} HTML files; ` +
+console.log(`rename: ${literals} literals in ${js} JS files, ${html} HTML files, ${css} CSS files; ` +
   `${declared.size} font aliases protected`)
 if (skipped.length) {
   console.log(`rename: ${skipped.length} structural literals left as-is (module paths / object keys):`)

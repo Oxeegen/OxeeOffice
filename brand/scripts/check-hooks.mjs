@@ -217,9 +217,23 @@ const HOOKS = [
     must: ['const SLIDES: readonly Slide[] = brandOnboardingSlides(['],
   },
   {
+    file: 'apps/shell/src/main/file-index/decider.ts',
+    why: "no Perplexity integration tag naming upstream's app (0.14.953)",
+    must: ["if (!oxeegenLayerEnabled() && new URL(url).hostname.toLowerCase() === 'api.perplexity.ai') {"],
+  },
+  {
     file: 'apps/shell/src/renderer/src/SettingsModal.tsx',
     why: 'no analytics switch in General',
-    must: ['{/* OxeeOffice brand hook: no analytics to switch off (PRIVACY.md), so no switch */}'],
+    // the guard must wrap the analytics field and nothing else: in 0.14.953 a merge slid
+    // upstream's new Stay-on-Home switch inside it (and broke the JSX)
+    must: [
+      '{/* OxeeOffice brand hook: no analytics to switch off (PRIVACY.md), so no switch */}',
+      `{!oxeegenLayerEnabled() && (
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setAnalytics')}</div>`,
+    ],
   },
   {
     file: 'apps/shell/src/renderer/src/Home.tsx',
@@ -274,7 +288,8 @@ const HOOKS = [
     must: ["export { OXEE_MARK_DATA_URI, OxeeMark } from './oxee-mark'"],
   },
   ...[
-    'apps/docs/src/renderer/components/icons.tsx',
+    // 0.14.953: Docs re-exports the shared mark from packages/ui
+    'packages/ui/src/GensparkPanel.tsx',
     'apps/sheets/src/renderer/ribbon-icons.tsx',
     'apps/slides/src/renderer/components/icons.tsx',
     'apps/pdf/src/renderer/ai/AiPanel.tsx',
@@ -381,6 +396,8 @@ for (const top of ['apps', 'packages']) {
   for (const p of sources(join(ROOT, top))) {
     const lines = readFileSync(p, 'utf8').split('\n')
     lines.forEach((line, i) => {
+      // block-comment lines (JSDoc ` * "Selection only" (genspark-ai/genoffice#3161)`) are comments too
+      if (/^\s*(\/\*|\*)/.test(line)) return
       const code = line.replace(/\/\/.*$/, '')
       if (literalRef.test(code)) problems.push(`${relative(ROOT, p).split(sep).join('/')}:${i + 1}: new reference to ${UPSTREAM}`)
     })
