@@ -5,6 +5,56 @@ What changed in each OxeeOffice release. Installers are on the
 
 ---
 
+## OxeeOffice 0.14.1121 — 2026-12-17
+
+Windows x64, Linux x64, macOS (Apple silicon)
+
+### AI panels
+
+- Every editor's AI panel shows a run as one working session: its tool steps on a
+  timeline with how long the run took, the steps' output a click away, and a
+  **Roll back** button in the reply that puts the document back as it was before the
+  run's first edit.
+- The model chip shows the maker's logo beside each model name.
+- **HTML:** the design brief offers short menus (fonts, shadows, density) and colour
+  swatches instead of raw CSS values.
+- **Ask AI** on Home cites PDFs by page: a citation opens the PDF at that page.
+
+### In the editors
+
+- **Docs:** undo history and selections survive a save; frames move with the mouse as
+  in Word; a picture copied from a document pastes as the same picture, and a pasted
+  table keeps its formatting; formatting marks show Word's dot on every space; a long
+  double-spaced page breaks where Word breaks it; an imported ODT keeps its defaults,
+  running header and footer, and continued lists.
+- **Sheets:** dates typed with month and weekday names in the app's language are read
+  as dates; the long date and currency formats follow your region; text prints over
+  the empty cells beside it, and wrapped rows print at their height; a workbook too
+  large for one print request exports in parts; ODS and Excel XML files keep their
+  column widths, row heights, merges and formats; XLS files with Unicode sheet names
+  open correctly; formulas set to recalculate on open do so; Ctrl+wheel zooms while a
+  cell is edited; on a Mac, 100% matches Excel for Mac's size.
+- **PDF:** text that outgrows its box is kept and grows over the content below.
+- **Whiteboard:** connectors keep their bends and ports, loop back, fan out and place
+  their labels; line jumps where lines cross, set once for the board as on a Visio page.
+- Right-to-left tables: the column resize handle grabs the right column.
+
+### App
+
+- When several documents share one editor process and it uses too much memory or CPU,
+  OxeeOffice now offers to close any of them, not only the one in front.
+- On Linux, a document that closes because the system's task limit was reached says so
+  and names the limit.
+- The command line can recalculate every formula of a workbook (`sheet recalc`).
+
+### Oxeegen AI
+
+- Unchanged: the model in the picker everywhere, Oxee Max starting with No reasoning,
+  reasoning off for slide pages, photo picks, the layout check, the writers, grammar
+  check and synonyms; Brave search and OpenAI `gpt-image-2.5-flare` images.
+
+---
+
 ## OxeeOffice 0.14.953 — 2026-12-15
 
 Windows x64, Linux x64, macOS (Apple silicon)
