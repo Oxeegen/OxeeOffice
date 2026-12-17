@@ -22,6 +22,7 @@ import {
 } from 'node:fs/promises'
 import { runCopyEmfHelper } from './copy-emf-helper'
 import { refreshCsvDigest } from './csv-digest'
+import { readWorkbookCalcSettings } from './workbook-calc-settings'
 import { ImportRegistry } from './import-registry'
 import { createServer } from 'node:http'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -3125,6 +3126,9 @@ export function registerSheetsIpc(): void {
     () =>
       process.env.GENOFFICE_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
   )
+  // the same rule for month names, the long date and the default currency
+  ipcMain.removeHandler('sheets:is-headless-export')
+  ipcMain.handle('sheets:is-headless-export', () => isHeadlessMode())
 
   /** returns true once when shell opened this tab for a new blank workbook */
   ipcMain.handle('sheets:consume-new-blank', () => {
@@ -3895,7 +3899,9 @@ export function registerSheetsIpc(): void {
     sessionFor(event)
     const request = workbookExportPdfRequestSchema.parse(input)
     const result = await exportPdf(event, request)
-    if (!result.canceled && result.path) openGeneratedFile(result.path)
+    // a job sent in parts has its file once the last part is joined, not before
+    const written = !request.part || request.part.index === request.part.count - 1
+    if (written && !result.canceled && result.path) openGeneratedFile(result.path)
     return result
   })
 
@@ -5388,20 +5394,24 @@ async function openWorkbookSession(
   // copy. The digest also describes exactly those bytes.
   const snapshotPath = await snapshotWorkbook(path, snapshotBytes)
   try {
-    const [rawOpened, digest, fileBytes, restoreTargetSha, csvSourceSha] = await Promise.all([
-      client.open(snapshotPath, getUiLang(), systemShortDate(), progressive),
-      sourceBytes
-        ? createHash('sha256').update(sourceBytes).digest('hex')
-        : sha256File(snapshotPath),
-      sourceBytes ? sourceBytes.byteLength : stat(snapshotPath).then((s) => s.size),
-      // Missing original (deleted since the crash) is fine: the write-back recreates it.
-      restoreTarget === undefined
-        ? Promise.resolve(undefined)
-        : sha256File(restoreTarget).catch(() => undefined),
-      csvSourcePath === undefined
-        ? Promise.resolve(undefined)
-        : sha256File(csvSourcePath).catch(() => undefined),
-    ])
+    const [rawOpened, digest, fileBytes, restoreTargetSha, csvSourceSha, calcSettings] =
+      await Promise.all([
+        client.open(snapshotPath, getUiLang(), systemShortDate(), progressive),
+        sourceBytes
+          ? createHash('sha256').update(sourceBytes).digest('hex')
+          : sha256File(snapshotPath),
+        sourceBytes ? sourceBytes.byteLength : stat(snapshotPath).then((s) => s.size),
+        // Missing original (deleted since the crash) is fine: the write-back recreates it.
+        restoreTarget === undefined
+          ? Promise.resolve(undefined)
+          : sha256File(restoreTarget).catch(() => undefined),
+        csvSourcePath === undefined
+          ? Promise.resolve(undefined)
+          : sha256File(csvSourcePath).catch(() => undefined),
+        // Read out of the snapshot, not the sidecar: the flag lives in the
+        // package's workbook part and the sidecar does not surface it.
+        readWorkbookCalcSettings(snapshotPath),
+      ])
     const opened = sidecarOpenResultSchema.parse(rawOpened)
     sessions.set(opened.sessionId, {
       path,
@@ -5432,6 +5442,7 @@ async function openWorkbookSession(
       name: basename(restoreTarget ?? path),
       sha256: digest,
       fileBytes,
+      ...(calcSettings?.fullCalcOnLoad ? { fullCalcOnLoad: true } : {}),
       readOnly: false,
       needsSaveAs: suggestSaveAs !== undefined,
       passwordProtected: encrypted,

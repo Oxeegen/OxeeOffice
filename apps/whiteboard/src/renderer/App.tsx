@@ -2,6 +2,7 @@ import { WHITEBOARD_NAME } from '../shared/name'
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -27,6 +28,8 @@ import {
   type Point,
   type Shape,
   withColor,
+  type JumpStyle,
+  type LineJumps,
 } from '../shared/board'
 import { revisionCounter } from '../shared/revision'
 import type { InsertTarget, Snapshot, WhiteboardApi } from '../shared/api'
@@ -43,8 +46,9 @@ import {
 } from './geometry'
 import { Icon, type IconName } from './icons'
 import { ShapeView, arrowLabelLines, editorBox, fontFamily } from './ShapeView'
+import { lineJumps, type Hops } from './line-jumps'
 import { AiPanel } from './ai/AiPanel'
-import { StylePanel, styleable } from './StylePanel'
+import { JUMP_GLYPHS, StylePanel, styleable } from './StylePanel'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { pictureFrame, pictureScope } from './picture'
 import { arrivalOffset, copiedText, pastesObjects } from './clipboard'
@@ -79,11 +83,13 @@ import type { ExternalOpsRequest } from '../shared/external-ops'
 import type { BoardReply } from './ai/board-assistant'
 import {
   arrowThrough,
+  attachedArrow,
   connectTarget,
   followConnectors,
   midpoint,
   removeShapes,
   routePoints,
+  withoutLoosePorts,
 } from './connectors'
 import { diagramShapes, relayout, type DiagramSpec, type Direction } from './ai/diagram-layout'
 import {
@@ -314,29 +320,6 @@ function ShapeIcon({ name }: { name: ShapeName }) {
   )
 }
 
-function attachedArrow(
-  id: string,
-  start: Point,
-  end: Point,
-  from?: string,
-  to?: string,
-  base?: ArrowShape,
-): ArrowShape {
-  const arrow: ArrowShape = {
-    ...(base ?? { id, type: 'arrow', color: '#253247', x: 0, y: 0, width: 1, height: 1 }),
-    points: [],
-    from,
-    to,
-  } as ArrowShape
-  if (!from) delete arrow.from
-  if (!to) delete arrow.to
-  const drawn = arrowThrough(arrow, [start, end])
-  // attached ends are routed with their objects; a free line bends between its own ends
-  return from || to ? drawn : arrowThrough(drawn, routePoints(drawn, NO_SHAPES))
-}
-
-const NO_SHAPES: ReadonlyMap<string, Shape> = new Map()
-
 const ROUTE_LABELS = {
   straight: 'routeStraight',
   elbow: 'routeElbow',
@@ -525,7 +508,27 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
   const endedEdit = useRef<Edit | undefined>(undefined)
   const activeSave = useRef<Promise<void> | undefined>(undefined)
   const shapes = preview ?? board.shapes
+  // the crossings each line hops; a line whose hops stay the same keeps the same list, so it
+  // is not drawn again
+  const jumpLists = useRef(new Map<string, Hops>())
+  const jumps = useMemo(() => {
+    const found = lineJumps(shapes, board.lineJumps)
+    const kept = new Map<string, Hops>()
+    for (const [id, hops] of found) {
+      const before = jumpLists.current.get(id)
+      const same =
+        before &&
+        before.style === hops.style &&
+        before.at.length === hops.at.length &&
+        before.at.every((d, i) => d === hops.at[i])
+      kept.set(id, same ? before : hops)
+    }
+    jumpLists.current = kept
+    return kept
+  }, [shapes, board.lineJumps])
   const selected = shapes.filter((shape) => selection.has(shape.id))
+  // the board's line jumps are on and showing
+  const jumpsShown = Boolean(board.lineJumps && !board.lineJumps.hidden)
   const editor =
     editing && shapes.find((shape) => shape.id === editing.target && textOf(shape) !== undefined)
   const selectedBox = selected.length ? bounds(selected) : undefined
@@ -853,6 +856,22 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
   function chooseTool(next: Tool) {
     setPanel(undefined)
     setTool(next)
+  }
+
+  // the board's line jumps, set as one change that undo takes back
+  function setLineJumps(next: LineJumps | undefined) {
+    const { lineJumps: _was, ...rest } = current.current
+    if (!next) return commit(rest)
+    const { hidden, ...shown } = next
+    commit({ ...rest, lineJumps: hidden ? { ...shown, hidden } : shown })
+  }
+
+  // Show line jumps: hides and shows the board's hops, keeping the style picked; a board with
+  // none set starts hopping in arcs
+  function toggleJumps() {
+    const now = current.current.lineJumps
+    if (!now) setLineJumps({ style: 'arc' })
+    else setLineJumps({ ...now, hidden: !now.hidden })
   }
 
   function togglePanel(next: Panel) {
@@ -1433,7 +1452,7 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
           // an arrow dragged away from its objects lets go of them
           if (moved.from && !state.moving.has(moved.from)) delete moved.from
           if (moved.to && !state.moving.has(moved.to)) delete moved.to
-          return moved
+          return withoutLoosePorts(moved)
         }
         const size = (value: number) => Math.max(16, snapToGrid(value))
         if (!('points' in item)) return stretched(item, dx, dy, size)
@@ -2060,7 +2079,12 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
           <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
             <g ref={scene}>
               {shapes.map((shape) => (
-                <ShapeView key={shape.id} shape={shape} editing={editing?.target === shape.id} />
+                <ShapeView
+                  key={shape.id}
+                  shape={shape}
+                  editing={editing?.target === shape.id}
+                  jumps={jumps.get(shape.id)}
+                />
               ))}
             </g>
             {!present &&
@@ -2320,6 +2344,12 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
                 action={() => togglePanel('preferences')}
                 pressed={panel === 'preferences'}
               />
+              <Button
+                icon="jumps"
+                label={t('showLineJumps')}
+                pressed={jumpsShown}
+                action={toggleJumps}
+              />
               <span className="divider" />
               <Button
                 icon="search"
@@ -2374,7 +2404,7 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
             style={
               editor.type === 'arrow'
                 ? (() => {
-                    const at = midpoint(editor.points)
+                    const at = midpoint(editor.points, editor.labelAt)
                     const width = Math.max(120, 170 * camera.zoom)
                     // a size the label carries is kept as is, so the words do not move
                     const size = editor.fontSize
@@ -2384,6 +2414,7 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
                       editor.label ?? '',
                       editor.fontSize ?? 14,
                       editor.bold,
+                      editor.nowrap,
                     )
                     const height = Math.max(34, 34 * camera.zoom, lines * size * 1.35 + 18)
                     return {
@@ -2742,6 +2773,47 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
                     onChange={(event) => setSnap(event.target.checked)}
                   />
                 </label>
+                {/* the board's own line jumps, kept with the board: every line follows them */}
+                <label className="setting-row">
+                  {t('lineJumps')}
+                  <select
+                    value={board.lineJumps?.style ?? 'none'}
+                    onChange={(event) => {
+                      const style = event.target.value
+                      setLineJumps(
+                        style === 'none'
+                          ? undefined
+                          : { ...board.lineJumps, style: style as JumpStyle, hidden: undefined },
+                      )
+                    }}
+                  >
+                    <option value="none">{t('jumpNone')}</option>
+                    {(Object.keys(JUMP_GLYPHS) as JumpStyle[]).map((style) => (
+                      <option key={style} value={style}>
+                        {JUMP_GLYPHS[style]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {board.lineJumps && (
+                  <label className="setting-row">
+                    {t('lineJumpsOn')}
+                    <select
+                      value={board.lineJumps.on ?? 'top'}
+                      onChange={(event) => {
+                        const on = event.target.value
+                        const { on: _on, ...rest } = board.lineJumps!
+                        setLineJumps(
+                          on === 'top' ? rest : { ...rest, on: on as 'horizontal' | 'vertical' },
+                        )
+                      }}
+                    >
+                      <option value="top">{t('jumpOnTop')}</option>
+                      <option value="horizontal">{t('jumpOnHorizontal')}</option>
+                      <option value="vertical">{t('jumpOnVertical')}</option>
+                    </select>
+                  </label>
+                )}
               </>
             )}
             {panel === 'style' && (

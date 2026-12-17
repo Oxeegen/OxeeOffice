@@ -11,6 +11,7 @@ import { htmlLang, type Lang } from '@genoffice/i18n'
 import { columnIndex, columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookExportPdfRequest } from '../shared/desktop-api'
+import { MAX_PRINT_HTML_CHARS } from '../shared/ipc-channels'
 import type { HeaderFooterParts } from './edit-journal'
 import { expandHeaderFooterCodes } from './print-hf-codes'
 import {
@@ -76,7 +77,11 @@ function printCjkFonts(lang: Lang): string {
   }
 }
 
-const MAX_PRINT_CELLS = 50_000
+/// Cells one print area may lay out. Pages build their HTML lazily and an
+/// export too large for one request goes in parts (printRequestParts), so the
+/// cap bounds the layout itself: Excel prints sheets of tens of thousands of
+/// rows (3,651 rows by 21 columns run to almost 2,000 pages).
+const MAX_PRINT_CELLS = 2_000_000
 
 /**
  * Univer dimension boundary: a corrupt workbook can report NaN/negative
@@ -413,6 +418,12 @@ export function layoutSheetPrint(
   /// only the lower/right neighbour declares a border there. Page edges are
   /// painted by the cell at the edge; the heading strip supplies the outer
   /// top/left of the first row/column.
+  /// How far a cell's text may run past its own width, in points.
+  interface TextOverflow {
+    readonly ownPt: number
+    readonly leftPt: number
+    readonly rightPt: number
+  }
   interface Neighbours {
     readonly above: number | null
     readonly below: number | null
@@ -427,6 +438,7 @@ export function layoutSheetPrint(
     span: string,
     heightPt: number,
     near: Neighbours,
+    overflow?: TextOverflow,
   ): string => {
     const style = styleAt(row, column)
     const text = displayAt(values, row, column)
@@ -446,10 +458,17 @@ export function layoutSheetPrint(
         borderEdge(style, 'b') !== undefined || (gridlines && !custom(near.below, column, 't')),
       right: borderEdge(style, 'r') !== undefined || (gridlines && !custom(row, near.rightOf, 'l')),
     }
+    // text running over the empty cells beside it: the box widens over them
+    // and the cell lets it out, clipped at the first cell that holds a value
+    const spill = overflow
+      ? `;width:${round(overflow.ownPt + overflow.leftPt + overflow.rightPt)}pt` +
+        (overflow.leftPt > 0 ? `;margin-left:-${round(overflow.leftPt)}pt` : '')
+      : ''
+    const css = cellCss(style, rawAt(data, values, row, column), gridlines, edges)
     return (
-      `<td${span} style="${cellCss(style, rawAt(data, values, row, column), gridlines, edges)}">` +
+      `<td${span} style="${css}${overflow ? ';overflow:visible' : ''}">` +
       // data-rc names the cell for Page Layout's clicks; print and PDF ignore it
-      `<div class="c" data-rc="${row}:${column}" style="height:${round(heightPt)}pt;align-items:${align}"><span>${escapeHtml(text)}</span></div></td>`
+      `<div class="c" data-rc="${row}:${column}" style="height:${round(heightPt)}pt;align-items:${align}${spill}"><span>${escapeHtml(text)}</span></div></td>`
     )
   }
 
@@ -489,6 +508,42 @@ export function layoutSheetPrint(
         printedRows[printedRows.indexOf(last) + 1] ?? null
       const columnAfter = (last: number): number | null =>
         allColumns[allColumns.indexOf(last) + 1] ?? null
+      // Excel prints a text value over the empty cells beside it (left-aligned
+      // text to the right, right-aligned to the left, centred to both sides)
+      // up to the first cell that holds a value; numbers, wrapped or clipped
+      // text and merged cells keep to their own box
+      const blank = allColumns.map((c) => {
+        const k = `${row}:${c}`
+        return (
+          !data.merges.covered.has(k) &&
+          !data.merges.anchors.has(k) &&
+          displayAt(values, row, c) === ''
+        )
+      })
+      const runOfBlanks = (from: number, step: 1 | -1): number => {
+        let width = 0
+        for (let i = from + step; i >= 0 && i < allColumns.length && blank[i]; i += step) {
+          width += columnWidthPt(allColumns[i] as number)
+        }
+        return width
+      }
+      const overflowAt = (column: number, index: number): TextOverflow | undefined => {
+        if (blank[index]) return undefined
+        const raw = rawAt(data, values, row, column)
+        if (typeof raw !== 'string' || raw === '') return undefined
+        const style = styleAt(row, column)
+        if (style?.tb === 2 || style?.tb === 3) return undefined
+        const right = runOfBlanks(index, 1)
+        const left = runOfBlanks(index, -1)
+        const ownPt = columnWidthPt(column)
+        const reach =
+          style?.ht === 3
+            ? { leftPt: left, rightPt: 0 }
+            : style?.ht === 2
+              ? { leftPt: Math.min(left, right), rightPt: Math.min(left, right) }
+              : { leftPt: 0, rightPt: right }
+        return reach.leftPt > 0 || reach.rightPt > 0 ? { ownPt, ...reach } : undefined
+      }
       allColumns.forEach((column, index) => {
         const key = `${row}:${column}`
         const near = {
@@ -526,7 +581,7 @@ export function layoutSheetPrint(
           )
           return
         }
-        cells.push(cell(data, values, row, column, '', heightPt, near))
+        cells.push(cell(data, values, row, column, '', heightPt, near, overflowAt(column, index)))
       })
       return `<tr style="height:${round(heightPt)}pt">${cells.join('')}</tr>`
     }
@@ -837,6 +892,83 @@ function pictureHtml(picture: HeaderFooterPictureImage, scale: number): string {
 
 /// The export/print request for a job: the paper of the first sheet seeds
 /// the dialog, the pages carry their own size via @page rules.
+/// HTML one export request carries at most: well under the IPC cap
+/// (workbookExportPdfRequestSchema html), with room for the page frames,
+/// header/footer and stylesheet around the page bodies.
+export const MAX_EXPORT_PART_CHARS = 8_000_000
+
+/// The job as consecutive export requests, each under `maxChars` of page
+/// HTML: one request when the whole job fits, as before; otherwise runs of
+/// whole pages (a page is never split, and page numbers still count the
+/// whole job). The main process joins the parts' PDFs in order.
+export function printRequestParts(
+  documents: readonly SheetPrintDocument[],
+  fileName: string,
+  maxChars = MAX_EXPORT_PART_CHARS,
+  include: (jobPage: number) => boolean = () => true,
+): WorkbookExportPdfRequest[] {
+  // the pages the job prints, by their number in the whole job
+  let jobPage = 0
+  const sizes = documents
+    .flatMap((document) =>
+      document.pages.map((record, pageIndex) => {
+        jobPage += 1
+        const variant = pageVariant(document.headerFooter, pageIndex, jobPage)
+        return {
+          page: jobPage,
+          size: record.body.length + PAGE_FRAME_CHARS + pictureChars(document.pictures, variant),
+        }
+      }),
+    )
+    .filter(({ page }) => include(page))
+  const total = sizes.reduce((sum, { size }) => sum + size, 0)
+  if (total <= maxChars) return [printRequest(documents, fileName, include)]
+  const ranges: Array<readonly [number, number]> = []
+  let start = sizes[0]?.page ?? 1
+  let last = start
+  let filled = 0
+  for (const { page, size } of sizes) {
+    if (filled > 0 && filled + size > maxChars) {
+      ranges.push([start, last])
+      start = page
+      filled = 0
+    }
+    filled += size
+    last = page
+  }
+  ranges.push([start, last])
+  return ranges.map(([first, end]) =>
+    printRequest(documents, fileName, (page) => page >= first && page <= end && include(page)),
+  )
+}
+
+/// The job as the one request the system print takes. Printing has no parts to
+/// join, so a job past the request cap is refused as too large.
+export function wholePrintRequest(
+  documents: readonly SheetPrintDocument[],
+  fileName: string,
+  include?: (jobPage: number) => boolean,
+): WorkbookExportPdfRequest {
+  const request = printRequest(documents, fileName, include)
+  if (request.html.length > MAX_PRINT_HTML_CHARS) throw new PrintError(t('appPrintTooLarge'))
+  return request
+}
+
+/// The header and footer pictures a page of this variant carries: each is
+/// written into every page that shows it, as a data URL.
+function pictureChars(pictures: HeaderFooterPictures, variant: PageVariant): number {
+  let chars = 0
+  for (const kind of ['header', 'footer'] as const) {
+    for (const picture of Object.values(sectionPictures(pictures, kind, variant))) {
+      chars += picture?.dataUrl.length ?? 0
+    }
+  }
+  return chars
+}
+
+/// A page's markup beyond its body (pageHtml's frame and header/footer text).
+const PAGE_FRAME_CHARS = 2_000
+
 export function printRequest(
   documents: readonly SheetPrintDocument[],
   fileName: string,

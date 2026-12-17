@@ -188,7 +188,7 @@ export function KbAskPanel({
   onGoToRecents,
   onOpenModelSettings,
 }: {
-  onOpenPath: (path: string) => void
+  onOpenPath: (path: string, page?: number) => void
   onGoToRecents: () => void
   /** Settings › AI Model, the model chip's last row */
   onOpenModelSettings: () => void
@@ -738,7 +738,7 @@ export function KbAskPanel({
     }
   }
 
-  const fileNav = createFileNav((path) => onOpenPath(path))
+  const fileNav = createFileNav((path, page) => onOpenPath(path, page))
 
   // the deterministic half of "keep this answer": the question becomes the
   // file name, the answer's markdown the body, same write path as the tool
@@ -975,49 +975,49 @@ export function KbAskPanel({
             ) : m.streaming ? (
               <AiTypingIndicator label={t('askHintBusy')} />
             ) : null}
-            {m.role === 'assistant' && m.usage && (
-              <div className="ai-message-usage">
-                <AiUsageChip usage={m.usage} lang={lang} />
-              </div>
-            )}
-            {m.role === 'assistant' && m.text && !m.streaming && !m.isError && (
+            {/* reply footer: save actions lead, the request's token total rests at the far end
+                (shown once the run has ended) */}
+            {m.role === 'assistant' && !m.streaming && ((m.text && !m.isError) || m.usage) && (
               <div className="kb-ask-actions">
-                {m.saved && typeof m.saved === 'object' && 'path' in m.saved ? (
-                  <button
-                    type="button"
-                    className="kb-ask-action kb-ask-action-saved"
-                    onClick={() => onOpenPath((m.saved as { path: string }).path)}
-                  >
-                    <IconFileText />
-                    {t('askSavedAs', { name: m.saved.name })}
-                  </button>
-                ) : (
-                  <>
+                {m.text &&
+                  !m.isError &&
+                  (m.saved && typeof m.saved === 'object' && 'path' in m.saved ? (
                     <button
                       type="button"
-                      className="kb-ask-action"
-                      disabled={m.saved === 'saving'}
-                      onClick={() => void saveAnswer(i, 'md')}
+                      className="kb-ask-action kb-ask-action-saved"
+                      onClick={() => onOpenPath((m.saved as { path: string }).path)}
                     >
-                      <IconFilePlus />
-                      {t('askSaveMd')}
+                      <IconFileText />
+                      {t('askSavedAs', { name: m.saved.name })}
                     </button>
-                    <button
-                      type="button"
-                      className="kb-ask-action"
-                      disabled={m.saved === 'saving'}
-                      onClick={() => void saveAnswer(i, 'docx')}
-                    >
-                      <IconFilePlus />
-                      {t('askSaveDocx')}
-                    </button>
-                    {m.saved && typeof m.saved === 'object' && 'error' in m.saved && (
-                      <span className="kb-ask-action-error">
-                        {t('askSaveFailed', { error: shortFileError(m.saved.error) })}
-                      </span>
-                    )}
-                  </>
-                )}
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="kb-ask-action"
+                        disabled={m.saved === 'saving'}
+                        onClick={() => void saveAnswer(i, 'md')}
+                      >
+                        <IconFilePlus />
+                        {t('askSaveMd')}
+                      </button>
+                      <button
+                        type="button"
+                        className="kb-ask-action"
+                        disabled={m.saved === 'saving'}
+                        onClick={() => void saveAnswer(i, 'docx')}
+                      >
+                        <IconFilePlus />
+                        {t('askSaveDocx')}
+                      </button>
+                      {m.saved && typeof m.saved === 'object' && 'error' in m.saved && (
+                        <span className="kb-ask-action-error">
+                          {t('askSaveFailed', { error: shortFileError(m.saved.error) })}
+                        </span>
+                      )}
+                    </>
+                  ))}
+                {m.usage && <AiUsageChip usage={m.usage} conversation={sessionUsage} lang={lang} />}
               </div>
             )}
           </div>
@@ -1113,7 +1113,6 @@ export function KbAskPanel({
           footerStart={
             <>
               <AiModelPicker bridge={modelBridge} lang={lang} />
-              {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
               <AiSkillsMenu
                 lang={lang}
                 listSkills={listSkillsForMenu}
@@ -1192,7 +1191,7 @@ export function KbCorpusList({
   label,
 }: {
   files: readonly KbFileInfo[]
-  onOpenPath: (path: string) => void
+  onOpenPath: (path: string, page?: number) => void
   label: string
 }): React.JSX.Element {
   return (

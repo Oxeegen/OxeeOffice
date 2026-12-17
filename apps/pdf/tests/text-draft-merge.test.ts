@@ -248,6 +248,45 @@ describe('mergeTextDraft: a box of several paragraphs', () => {
     expect(mergeTextDraft([], d, crowded)).toBe('overflow')
   })
 
+  it('keeps a grown box over the block below when the caller takes the overlap', () => {
+    const below = {
+      rect: [50, 640, 150, 662],
+      fontSize: 12,
+      lineHeight: 14,
+      align: 'left',
+      lines: [],
+    } satisfies TextBlock
+    let told = 0
+    const crowded = {
+      pageBlocks: new Map([[3, [below]]]),
+      newId: () => 'd-box',
+      onOverflow: () => told++,
+    }
+    const d = boxDraft('Jane Doe and family\n12 Long Street\nSpringfield')
+    const merged = editsOf(mergeTextDraft([], d, crowded))
+    expect(told).toBe(1)
+    expect(merged).toHaveLength(1)
+    // the same edit an open page would commit: four lines, the last over the block below
+    expect(merged[0]!.input.newText).toBe('Jane Doe and\nfamily\n12 Long Street\nSpringfield')
+    expect(merged[0]!.input.lineBaselines).toEqual([700, 686, 672, 658])
+  })
+
+  it('does not report an overlap while the page has no boxes read', () => {
+    let told = 0
+    const unread = { pageBlocks: new Map<number, TextBlock[]>(), newId: () => 'd-box' }
+    const d = boxDraft('Jane Doe and family\n12 Long Street\nSpringfield')
+    const merged = editsOf(mergeTextDraft([], d, { ...unread, onOverflow: () => told++ }))
+    expect(merged).toHaveLength(1)
+    expect(told).toBe(0)
+  })
+
+  it('does not report an overlap when the box still fits', () => {
+    let told = 0
+    const d = boxDraft('Jane Doe and family\n12 Long Street\nSpringfield')
+    mergeTextDraft([], d, { ...open, onOverflow: () => told++ })
+    expect(told).toBe(0)
+  })
+
   it('a box without breaks commits no per-line baselines', () => {
     const d = boxDraft('Jane Doe and family 12 Long Street', {
       oldText: 'Jane Doe 12 Long Street',

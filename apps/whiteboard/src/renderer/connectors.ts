@@ -80,6 +80,42 @@ export function outlinePoint(shape: Shape, toward: Point): Point {
   return { x: center.x + dx * scale, y: center.y + dy * scale }
 }
 
+type Port = NonNullable<ArrowShape['fromAt']>
+
+/** The point of the object's box at `at` (shares of its width and height), turned with it. */
+export function portPoint(shape: Shape, at: Port): Point {
+  const point = { x: shape.x + shape.width * at.x, y: shape.y + shape.height * at.y }
+  const turn = turnOf(shape)
+  return turn ? turnedPoint(point, centerOf(shape), turn) : point
+}
+
+/**
+ * Where a line through a port leaves the object: a port on a side of a box is met there and
+ * left straight out of that side; one inside it, or on a round or drawn outline, is projected
+ * onto the outline from the middle.
+ */
+function portExit(shape: Shape, at: Port): Point {
+  const middle = Math.abs(at.x - 0.5) < 1e-9 && Math.abs(at.y - 0.5) < 1e-9
+  if (middle) return centerOf(shape)
+  const def = shapeDef(shape)
+  const drawn = def && 'outline' in def && def.outline
+  const side = at.x === 0 || at.x === 1 || at.y === 0 || at.y === 1
+  if (!side || drawn || shape.type === 'ellipse' || shape.type === 'diamond')
+    return outlinePoint(shape, portPoint(shape, at))
+  const across = portAcross(at)
+  const out = {
+    x: shape.x + shape.width * at.x + (across ? (at.x < 0.5 ? -GAP : GAP) : 0),
+    y: shape.y + shape.height * at.y + (across ? 0 : at.y < 0.5 ? -GAP : GAP),
+  }
+  const turn = turnOf(shape)
+  return turn ? turnedPoint(out, centerOf(shape), turn) : out
+}
+
+/** Whether a port lies on a side, so a line through it leaves across (left/right) or along. */
+function portAcross(at: Port): boolean {
+  return Math.abs(at.x - 0.5) >= Math.abs(at.y - 0.5)
+}
+
 // Where the outline is met straight out of the center along one axis.
 function facePoint(shape: Shape, x: number, y: number): Point {
   const center = centerOf(shape)
@@ -92,9 +128,49 @@ function elbow(
   from?: Shape,
   to?: Shape,
   axis?: ArrowShape['axis'],
+  ports: { from?: Port; to?: Port } = {},
 ): Point[] {
   const a = from ? centerOf(from) : start
   const b = to ? centerOf(to) : end
+  if ((from && ports.from) || (to && ports.to)) {
+    // a port fixes where an end leaves and which way: out across its side
+    const horizontal0 = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
+    const way = (shape: Shape | undefined, port: Port | undefined, toward: Point) =>
+      port
+        ? portAcross(port)
+        : shape
+          ? Math.abs(toward.x - centerOf(shape).x) >= Math.abs(toward.y - centerOf(shape).y)
+          : horizontal0
+    const startAcross = way(from, ports.from, b)
+    const endAcross = way(to, ports.to, a)
+    const face = (
+      shape: Shape | undefined,
+      port: Port | undefined,
+      point: Point,
+      other: Point,
+      across: boolean,
+    ) => {
+      if (!shape) return point
+      if (port) return portExit(shape, port)
+      const center = centerOf(shape)
+      return across
+        ? facePoint(shape, other.x >= center.x ? 1 : -1, 0)
+        : facePoint(shape, 0, other.y >= center.y ? 1 : -1)
+    }
+    const p = face(from, ports.from, start, b, startAcross)
+    const q = face(to, ports.to, end, a, endAcross)
+    if (startAcross && endAcross) {
+      if (Math.abs(p.y - q.y) < 1) return [p, q]
+      const mid = (p.x + q.x) / 2
+      return [p, { x: mid, y: p.y }, { x: mid, y: q.y }, q]
+    }
+    if (!startAcross && !endAcross) {
+      if (Math.abs(p.x - q.x) < 1) return [p, q]
+      const mid = (p.y + q.y) / 2
+      return [p, { x: p.x, y: mid }, { x: q.x, y: mid }, q]
+    }
+    return startAcross ? [p, { x: q.x, y: p.y }, q] : [p, { x: p.x, y: q.y }, q]
+  }
   let horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
   if (axis && from && to) {
     const clear = (lo: number, size: number, other: number, otherSize: number) =>
@@ -284,8 +360,137 @@ function detoured(
   ].map(flip)
 }
 
-/** World points of the arrow path, following the objects its ends are attached to. */
-export function routePoints(arrow: ArrowShape, byId: ReadonlyMap<string, Shape>): Point[] {
+const LOOP = 24
+
+type Side = 'top' | 'right' | 'bottom' | 'left'
+
+// The side of its box a port lies on, as a line leaving it goes out of it.
+function portSide(at: Port): Side {
+  if (portAcross(at)) return at.x < 0.5 ? 'left' : 'right'
+  return at.y < 0.5 ? 'top' : 'bottom'
+}
+
+const SIDE_OUT: Record<Side, Point> = {
+  top: { x: 0, y: -1 },
+  right: { x: 1, y: 0 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+}
+
+/**
+ * A line from an object back to itself. Each end leaves its side straight out, from its port
+ * or, without one, the start out of the right side and the end into the top, and the line goes
+ * round the box the shorter way, `LOOP` clear of it: out of the right, round the top right
+ * corner and down into the top when neither end has a port.
+ */
+function loopAround(shape: Shape, ports: { from?: Port; to?: Port } = {}): Point[] {
+  const tilt = turnOf(shape)
+  if (tilt) {
+    // drawn round the object as it lies upright, then turned with it
+    const center = centerOf(shape)
+    const upright = { ...shape, rotation: undefined } as Shape
+    return loopAround(upright, ports).map((point) => turnedPoint(point, center, tilt))
+  }
+  const box = extent(shape)
+  const left = box.x - LOOP
+  const top = box.y - LOOP
+  const right = box.x + box.width + LOOP
+  const bottom = box.y + box.height + LOOP
+  const exit = (port: Port | undefined, fallback: { point: Point; side: Side }) =>
+    port ? { point: portExit(shape, port), side: portSide(port) } : fallback
+  const start = exit(ports.from, {
+    point: { x: box.x + box.width + GAP, y: box.y + box.height * 0.3 },
+    side: 'right',
+  })
+  const end = exit(ports.to, {
+    point: { x: box.x + box.width * 0.7, y: box.y - GAP },
+    side: 'top',
+  })
+  // straight out of the side, as far as the box set `LOOP` round it
+  const out = ({ point, side }: { point: Point; side: Side }): Point =>
+    side === 'left'
+      ? { x: left, y: point.y }
+      : side === 'right'
+        ? { x: right, y: point.y }
+        : side === 'top'
+          ? { x: point.x, y: top }
+          : { x: point.x, y: bottom }
+  const a = out(start)
+  const b = out(end)
+  // the way round, measured clockwise from the top left corner
+  const wide = right - left
+  const tall = bottom - top
+  const round = 2 * (wide + tall)
+  const along = (point: Point, side: Side) =>
+    side === 'top'
+      ? point.x - left
+      : side === 'right'
+        ? wide + point.y - top
+        : side === 'bottom'
+          ? wide + tall + right - point.x
+          : 2 * wide + tall + bottom - point.y
+  const corners: [number, Point][] = [
+    [0, { x: left, y: top }],
+    [wide, { x: right, y: top }],
+    [wide + tall, { x: right, y: bottom }],
+    [2 * wide + tall, { x: left, y: bottom }],
+  ]
+  const from = along(a, start.side)
+  const clockwise = (((along(b, end.side) - from) % round) + round) % round
+  const turn = clockwise <= round / 2 ? 1 : -1
+  const span = turn > 0 ? clockwise : round - clockwise
+  const passed = corners
+    .map(([at, corner]) => {
+      const ahead = ((((at - from) * turn) % round) + round) % round
+      return { ahead, corner }
+    })
+    .filter(({ ahead }) => ahead > 1e-6 && ahead < span - 1e-6)
+    .sort((p, q) => p.ahead - q.ahead)
+    .map(({ corner }) => corner)
+  return [start.point, a, ...passed, b, end.point]
+}
+
+// Whether world points are a loop as `loopAround` draws it round some box with these ports, at
+// any turn: a stub out of each end, every run square to the next, and the last run lying to
+// the first as the end's side lies to the start's. Such a loop is the board's own and is drawn
+// again round its object as that moves, turns or changes size; once one of its corners is
+// moved it no longer matches, and its corners are the user's bends.
+function isLoop(points: readonly Point[], ports: { from?: Port; to?: Port }): boolean {
+  if (points.length < 4 || points.length > 8) return false
+  const runs = points.slice(1).map((p, i) => ({ x: p.x - points[i].x, y: p.y - points[i].y }))
+  const length = (v: Point) => Math.hypot(v.x, v.y)
+  const first = runs[0]
+  const last = runs[runs.length - 1]
+  const stub = (v: Point) => Math.abs(length(v) - (LOOP - GAP)) < 0.5
+  if (!stub(first) || !stub(last)) return false
+  for (let i = 0; i + 1 < runs.length; i++) {
+    const u = runs[i]
+    const v = runs[i + 1]
+    if (Math.abs(u.x * v.x + u.y * v.y) >= 0.5 * (length(u) + length(v))) return false
+  }
+  const out = SIDE_OUT[ports.from ? portSide(ports.from) : 'right']
+  const into = SIDE_OUT[ports.to ? portSide(ports.to) : 'top']
+  const scale = length(first) * length(last)
+  // the last run comes in against its side's way out
+  const dot = (first.x * last.x + first.y * last.y) / scale
+  const cross = (first.x * last.y - first.y * last.x) / scale
+  return (
+    Math.abs(dot + (out.x * into.x + out.y * into.y)) < 0.05 &&
+    Math.abs(cross + (out.x * into.y - out.y * into.x)) < 0.05
+  )
+}
+
+/**
+ * World points of the arrow path, following the objects its ends are attached to. A straight
+ * line held by an object keeps its inner points as bends: they stay where they are while the
+ * objects move, and move with the line itself. `spread` sets a straight line that shares its
+ * two objects with others that far to one side of the line between their middles.
+ */
+export function routePoints(
+  arrow: ArrowShape,
+  byId: ReadonlyMap<string, Shape>,
+  spread = 0,
+): Point[] {
   const world = arrow.points.map((p) => ({ x: arrow.x + p.x, y: arrow.y + p.y }))
   const from = arrow.from ? byId.get(arrow.from) : undefined
   const to = arrow.to ? byId.get(arrow.to) : undefined
@@ -296,11 +501,100 @@ export function routePoints(arrow: ArrowShape, byId: ReadonlyMap<string, Shape>)
     const beside = detoured(from, to, arrow.detour, byId.values())
     return arrow.route === 'curved' ? rounded(beside) : beside
   }
-  if (arrow.route === 'elbow') return elbow(start, end, from, to, arrow.axis)
-  if (arrow.route === 'curved') return curve(elbow(start, end, from, to, arrow.axis))
-  if (from) start = outlinePoint(from, to ? centerOf(to) : end)
-  if (to) end = outlinePoint(to, from ? centerOf(from) : start)
-  return [start, end]
+  const ports = { from: arrow.fromAt, to: arrow.toAt }
+  // both ends on one object: a loop round it whatever the route, each end from its port
+  const self = from && from === to ? from : undefined
+  if (arrow.route === 'elbow')
+    return self ? loopAround(self, ports) : elbow(start, end, from, to, arrow.axis, ports)
+  if (arrow.route === 'curved')
+    return self
+      ? rounded(loopAround(self, ports))
+      : curve(elbow(start, end, from, to, arrow.axis, ports))
+  const bends = world.slice(1, -1)
+  if (self && (!bends.length || isLoop(world, ports))) return loopAround(self, ports)
+  // each end leaves toward its nearest bend, or the other end
+  const first = bends[0] ?? (to ? centerOf(to) : end)
+  const last = bends[bends.length - 1] ?? (from ? centerOf(from) : start)
+  if (from) start = arrow.fromAt ? portExit(from, arrow.fromAt) : outlinePoint(from, first)
+  if (to) end = arrow.toAt ? portExit(to, arrow.toAt) : outlinePoint(to, last)
+  if (spread && from && to && !bends.length) {
+    const a = centerOf(from)
+    const b = centerOf(to)
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const shift = { x: (-(b.y - a.y) / length) * spread, y: ((b.x - a.x) / length) * spread }
+    const moved = (point: Point) => ({ x: point.x + shift.x, y: point.y + shift.y })
+    const aside = (shape: Shape) => ({ ...shape, x: shape.x + shift.x, y: shift.y + shape.y })
+    // a line parallel to the one between the middles, met on each outline set aside with it
+    return [outlinePoint(aside(from), moved(b)), outlinePoint(aside(to), moved(a))]
+  }
+  return [start, ...bends, end]
+}
+
+const SPREAD = 14
+
+// How far each straight line that shares both its objects with another sits to one side, so
+// none lies on top of another: the lines between two objects, either way, fan out evenly.
+function spreads(shapes: readonly Shape[]): Map<string, number> {
+  const groups = new Map<string, ArrowShape[]>()
+  for (const shape of shapes) {
+    if (shape.type !== 'arrow' || !shape.from || !shape.to || shape.from === shape.to) continue
+    if ((shape.route ?? 'straight') !== 'straight' || shape.fromAt || shape.toAt) continue
+    if (shape.points.length > 2) continue
+    const key = shape.from < shape.to ? `${shape.from}\n${shape.to}` : `${shape.to}\n${shape.from}`
+    const group = groups.get(key)
+    if (group) group.push(shape)
+    else groups.set(key, [shape])
+  }
+  const out = new Map<string, number>()
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    group.forEach((arrow, index) => {
+      const side = (index - (group.length - 1) / 2) * SPREAD
+      // measured across the line from the lower id to the higher, whichever way the arrow runs
+      out.set(arrow.id, arrow.from! < arrow.to! ? side : -side)
+    })
+  }
+  return out
+}
+
+/**
+ * The arrow without the port of an end that holds no object. A port is a place on the object an
+ * end meets, so it goes with the end: it must not come back on whatever the end meets next.
+ */
+export function withoutLoosePorts(arrow: ArrowShape): ArrowShape {
+  if ((arrow.from || !arrow.fromAt) && (arrow.to || !arrow.toAt)) return arrow
+  const next = { ...arrow }
+  if (!next.from) delete next.fromAt
+  if (!next.to) delete next.toAt
+  return next
+}
+
+/**
+ * The arrow between `start` and `end` with its ends held by `from` and `to`, built on `base`
+ * when an end of an arrow is dragged.
+ */
+export function attachedArrow(
+  id: string,
+  start: Point,
+  end: Point,
+  from?: string,
+  to?: string,
+  base?: ArrowShape,
+): ArrowShape {
+  const arrow: ArrowShape = {
+    ...(base ?? { id, type: 'arrow', color: '#253247', x: 0, y: 0, width: 1, height: 1 }),
+    points: [],
+    from,
+    to,
+  } as ArrowShape
+  if (!from) delete arrow.from
+  if (!to) delete arrow.to
+  // a port is a place on the object an end met: it goes when that end meets another or none
+  if (base?.from !== from) delete arrow.fromAt
+  if (base?.to !== to) delete arrow.toAt
+  const drawn = arrowThrough(arrow, [start, end])
+  // attached ends are routed with their objects; a free line bends between its own ends
+  return from || to ? drawn : arrowThrough(drawn, routePoints(drawn, new Map()))
 }
 
 export function arrowThrough(arrow: ArrowShape, points: Point[]): ArrowShape {
@@ -335,6 +629,7 @@ const same = (a: ArrowShape, b: ArrowShape) =>
 export function followConnectors(shapes: Shape[]): Shape[] {
   if (!shapes.some((shape) => shape.type === 'arrow' && (shape.from || shape.to))) return shapes
   const byId = new Map(shapes.map((shape) => [shape.id, shape]))
+  const spread = spreads(shapes)
   let changed = false
   const next = shapes.map((shape) => {
     if (shape.type !== 'arrow' || (!shape.from && !shape.to)) return shape
@@ -342,8 +637,8 @@ export function followConnectors(shapes: Shape[]): Shape[] {
     const live = (id?: string) =>
       id && byId.has(id) && connectable(byId.get(id)!) ? id : undefined
     if (live(arrow.from) !== arrow.from || live(arrow.to) !== arrow.to)
-      arrow = { ...arrow, from: live(arrow.from), to: live(arrow.to) }
-    const routed = arrowThrough(arrow, routePoints(arrow, byId))
+      arrow = withoutLoosePorts({ ...arrow, from: live(arrow.from), to: live(arrow.to) })
+    const routed = arrowThrough(arrow, routePoints(arrow, byId, spread.get(arrow.id)))
     if (same(routed, shape)) return shape
     changed = true
     return routed
@@ -351,10 +646,10 @@ export function followConnectors(shapes: Shape[]): Shape[] {
   return changed ? next : shapes
 }
 
-/** The point halfway along a polyline, where an arrow label sits. */
-export function midpoint(points: readonly Point[]): Point {
+/** The point `at` of the way along a polyline (halfway by default), where an arrow label sits. */
+export function midpoint(points: readonly Point[], at = 0.5): Point {
   const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y))
-  let half = lengths.reduce((sum, length) => sum + length, 0) / 2
+  let half = lengths.reduce((sum, length) => sum + length, 0) * at
   for (let i = 0; i < lengths.length; i++) {
     if (half <= lengths[i] && lengths[i] > 0) {
       const t = half / lengths[i]
@@ -365,7 +660,8 @@ export function midpoint(points: readonly Point[]): Point {
     }
     half -= lengths[i]
   }
-  return points[0]
+  // past the last run by a rounding error, or a path that ends on a run of no length
+  return at > 0.5 ? points[points.length - 1] : points[0]
 }
 
 export function removeShapes(shapes: Shape[], ids: ReadonlySet<string>): Shape[] {
@@ -406,7 +702,19 @@ export function removeShapes(shapes: Shape[], ids: ReadonlySet<string>): Shape[]
           const base = ins.length === 1 && reused ? b : a
           reused = true
           const label = base.label || b.label
-          links.set(base.id, { ...base, from: a.from, to: b.to, ...(label ? { label } : {}) })
+          // the joined line runs between other objects: the bends of the old one do not fit it,
+          // and each end keeps the port it had on the object it still meets
+          const { fromAt: _from, toAt: _to, ...plain } = base
+          const ends = [base.points[0], base.points[base.points.length - 1]]
+          links.set(base.id, {
+            ...plain,
+            from: a.from,
+            to: b.to,
+            points: ends,
+            ...(a.fromAt ? { fromAt: a.fromAt } : {}),
+            ...(b.toAt ? { toAt: b.toAt } : {}),
+            ...(label ? { label } : {}),
+          })
           dropped.delete(base.id)
         }
     }

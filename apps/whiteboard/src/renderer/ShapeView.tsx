@@ -1,6 +1,7 @@
 import { memo, useId } from 'react'
 import { turnOf, type Gradient, type Shape } from '../shared/board'
 import { midpoint } from './connectors'
+import { jumpedPath, jumpSize, type Hops } from './line-jumps'
 import { layoutOf } from './shape-layout'
 import { glyphBox } from './shape-library'
 import { LANE_HEADER } from './swimlanes'
@@ -159,14 +160,17 @@ function TextLines({
   )
 }
 
-export function arrowLabelLines(label: string, size: number, bold = false): number {
-  return linesFor(label, 160, size, bold).length
+// the width an arrow label wraps at, unless it keeps its own lines
+const LABEL_WIDTH = 160
+
+export function arrowLabelLines(label: string, size: number, bold = false, nowrap = false): number {
+  return linesFor(label, nowrap ? Infinity : LABEL_WIDTH, size, bold).length
 }
 
 function ArrowLabel({ shape }: { shape: Extract<Shape, { type: 'arrow' }> }) {
   const size = shape.fontSize ?? 14
-  const lines = linesFor(shape.label ?? '', 160, size, shape.bold)
-  const at = midpoint(shape.points)
+  const lines = linesFor(shape.label ?? '', shape.nowrap ? Infinity : LABEL_WIDTH, size, shape.bold)
+  const at = midpoint(shape.points, shape.labelAt)
   if (measure)
     measure.font = `${shape.italic ? 'italic ' : ''}${shape.bold ? `${BOLD} ` : ''}${size}px ${fontFamily}`
   const width =
@@ -273,9 +277,12 @@ export function editorBox(shape: Shape, text: string): EditorBox {
 export const ShapeView = memo(function ShapeView({
   shape,
   editing = false,
+  jumps,
 }: {
   shape: Shape
   editing?: boolean
+  // the crossings a line hops and the style it hops them in (lineJumps)
+  jumps?: Hops
 }) {
   const { type, x, y, width, height, id } = shape
   const stroke = shape.stroke ?? '#334155'
@@ -329,15 +336,27 @@ export const ShapeView = memo(function ShapeView({
               strokeWidth={14}
             />
           )}
-          <polyline
-            points={shape.points.map((point) => `${point.x},${point.y}`).join(' ')}
-            fill="none"
-            stroke={shape.color}
-            strokeWidth={lineWidth}
-            strokeLinecap={shape.dash ? 'butt' : 'round'}
-            strokeLinejoin="round"
-            strokeDasharray={dashes(shape.dash, lineWidth)}
-          />
+          {type === 'arrow' && jumps?.at.length ? (
+            <path
+              d={jumpedPath(shape.points, jumps.at, jumps.style, jumpSize(lineWidth))}
+              fill="none"
+              stroke={shape.color}
+              strokeWidth={lineWidth}
+              strokeLinecap={shape.dash ? 'butt' : 'round'}
+              strokeLinejoin="round"
+              strokeDasharray={dashes(shape.dash, lineWidth)}
+            />
+          ) : (
+            <polyline
+              points={shape.points.map((point) => `${point.x},${point.y}`).join(' ')}
+              fill="none"
+              stroke={shape.color}
+              strokeWidth={lineWidth}
+              strokeLinecap={shape.dash ? 'butt' : 'round'}
+              strokeLinejoin="round"
+              strokeDasharray={dashes(shape.dash, lineWidth)}
+            />
+          )}
           {type === 'arrow' &&
             shape.ends !== 'none' &&
             (shape.ends === 'both' ? [false, true] : [false]).map((first) => {
