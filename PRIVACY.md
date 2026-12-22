@@ -1,6 +1,6 @@
 # OxeeOffice Privacy
 
-Last updated: November 17, 2026. Applies to OxeeOffice 0.10.488 and later, the
+Last updated: December 21, 2026. Applies to OxeeOffice 0.10.488 and later, the
 first releases built from this repository.
 
 OxeeOffice opens, edits, saves and converts documents on your computer. Document
@@ -57,10 +57,39 @@ machine) keeps the request on the computer; a custom URL pointing at a server yo
 host sends the excerpts to that server. Turning reranking off stops these
 requests.
 
+## Voice control (experimental, off by default)
+
+Voice control is off until you turn it on under **Settings → General**. While its
+window is listening, it sends data to the services it runs on: Oxeegen, with the key
+and region set under **AI Model**, or the speech and model endpoints you fill in under
+**Voice control models**.
+
+- **Microphone audio** goes to the speech recognition service, one command at a time,
+  once you stop speaking. Telling speech from other sound is done on this computer, and
+  OxeeOffice keeps no recording.
+- **Each command** goes to the model as text, with what the command needs to be carried
+  out: the open document's content, any file or screenshot you put with the command,
+  and, when the command involves another application or the screen, the text and
+  controls of that application's window and pictures of the screen. The clipboard's
+  text is sent only when a command reads it.
+- **Each spoken reply** is sent as text to the speech service that voices it. Replies in
+  a language Oxeegen has no voice for are read by the computer's own voice.
+
+Voice control acts on this computer with the permissions you grant it (Accessibility
+and Screen Recording on macOS). What it reads off a web page, a document or another
+application's window is content it works from, and such content can try to steer it.
+Actions that send, delete, pay or overwrite a file wait for your spoken yes, and Esc,
+the top-left screen corner, the Stop button or saying stop ends a command; watch what it
+does in applications that hold anything you would not want sent or changed.
+
+A log of commands stays on this computer, in `voice-log.jsonl` in the application's
+settings folder: what was heard, what was replied and the steps taken, without clipboard
+contents. It is kept to about 2 MB, is never uploaded, and can be deleted at any time.
+
 ## What is never sent
 
 - documents, file names or file paths, except the content you ask the AI to work on
-  and, when search reranking is on, the excerpts described above
+  and, when search reranking or voice control is on, what is described above
 - usage statistics or telemetry
 - account identity or email addresses
 

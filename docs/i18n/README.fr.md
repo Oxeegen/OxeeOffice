@@ -22,7 +22,7 @@ sur les modèles d'Oxeegen.</p>
   <a href="https://github.com/Oxeegen/OxeeOffice/releases/latest"><img src="https://img.shields.io/github/v/release/Oxeegen/OxeeOffice?color=5E4AF5" alt="Dernière version"></a>
   <a href="https://github.com/Oxeegen/OxeeOffice/releases"><img src="https://img.shields.io/github/downloads/Oxeegen/OxeeOffice/total?color=5E4AF5" alt="Téléchargements"></a>
   <a href="https://github.com/Oxeegen/OxeeOffice/stargazers"><img src="https://img.shields.io/github/stars/Oxeegen/OxeeOffice?style=flat&color=5E4AF5" alt="Étoiles GitHub"></a>
-  <img src="https://img.shields.io/badge/plateforme-Windows%20%7C%20Linux-5E4AF5" alt="Plateformes : Windows et Linux">
+  <img src="https://img.shields.io/badge/plateforme-Windows%20%7C%20Linux%20%7C%20macOS-5E4AF5" alt="Plateformes : Windows, Linux et macOS">
 </p>
 
 <p align="center">
@@ -34,8 +34,8 @@ sur les modèles d'Oxeegen.</p>
   <a href="../../PRIVACY.md"><b>Confidentialité</b></a>
 </p>
 
-OxeeOffice est une suite bureautique de bureau pour Windows et Linux. Elle ouvre et
-enregistre des fichiers natifs `.docx`, `.xlsx` et `.pptx`, permet d'éditer des PDF,
+OxeeOffice est une suite bureautique de bureau pour Windows, Linux et macOS. Elle ouvre
+et enregistre des fichiers natifs `.docx`, `.xlsx` et `.pptx`, permet d'éditer des PDF,
 du Markdown et du HTML, et place un agent IA à côté de chaque document — pas une
 simple fenêtre de chat greffée sur le côté, mais un éditeur qui lit le fichier,
 effectue la modification, et vous montre exactement ce qu'il a touché. Les fichiers
@@ -74,6 +74,10 @@ l'enregistrement écrit le format Office, jamais le format d'origine.
   d'Oxeegen, compatible OpenAI. Vous pouvez aussi utiliser votre propre clé pour
   Claude, OpenAI, Gemini, DeepSeek, Mistral, OpenRouter et bien d'autres, ou tout
   point de terminaison compatible OpenAI, serveurs locaux compris.
+- **Parlez-lui.** Commande vocale expérimentale : dites « fais une présentation de trois
+  diapositives à partir de ce fichier » ou « annule » et OxeeOffice modifie le fichier
+  ouvert, la voix passant par les modèles d'Oxeegen. Désactivée par défaut — voir
+  [Commande vocale](#voice-control).
 - **Scriptable et prêt pour les agents.** L'application embarque une ligne de
   commande et une compétence (skill) pour Claude Code, Codex, Cursor, Gemini CLI,
   GitHub Copilot, OpenCode et Windsurf, si bien qu'un agent de codage peut créer,
@@ -83,7 +87,8 @@ l'enregistrement écrit le format Office, jamais le format d'origine.
   publiées sur ce dépôt et proposent chaque nouvelle version.
 
 **À télécharger :** [Windows](https://github.com/Oxeegen/OxeeOffice/releases/latest) (x64) ·
-[Linux](https://github.com/Oxeegen/OxeeOffice/releases/latest) (deb, rpm, AppImage) —
+[Linux](https://github.com/Oxeegen/OxeeOffice/releases/latest) (deb, rpm, AppImage) ·
+[macOS](https://github.com/Oxeegen/OxeeOffice/releases/latest) (Apple silicon) —
 détails et prérequis dans la section [Télécharger](#download).
 
 ## Les applications
@@ -317,6 +322,33 @@ directement dans une page Docs ou une diapositive Slides.
 <td><b>Du tableau à la présentation</b> — Export board → Insert into Slides place une image du tableau sur une diapositive. Le même panneau exporte en PNG, SVG, PDF et Visio <code>.vsdx</code>.</td>
 </tr>
 </table>
+
+### <a id="voice-control"></a>12 · Commande vocale — dites-le, et le fichier change
+
+Dites une commande et OxeeOffice l'exécute dans le document ouvert, en crée un nouveau à
+partir de celui-ci, ou annule la dernière étape quand vous dites « annule ». Elle tourne
+les pages, zoome et fait avancer un diaporama en cours, prend avec elle les fichiers
+déposés sur sa fenêtre et, sous Windows et macOS, peut aussi ouvrir, lire et utiliser
+d'autres applications.
+
+- *« Mets en rouge les montants de septembre supérieurs à cent mille. »*
+- *« Fais une présentation de trois diapositives à partir de ce fichier. »*
+- *« Ouvre un tableau blanc et dessine notre circuit de validation des commandes. »*
+- *« Annule. »*
+
+**Expérimentale, et désactivée par défaut.** Activez-la dans **Paramètres › Général ›
+Expérimental › Commande vocale** ; un bouton de microphone apparaît dans la barre
+d'onglets, et Ctrl+Maj+Espace (⌘+Maj+Espace sur Mac) fait venir la fenêtre depuis
+n'importe où. Parlez, ou tapez la même commande dans la fenêtre. La voix est reconnue et
+les réponses sont lues par les modèles vocaux d'Oxeegen, avec la clé déjà renseignée dans
+Modèle IA, et les commandes passent par le modèle choisi ; chacun des trois peut pointer
+vers un autre point de terminaison compatible OpenAI dans **Modèles de commande vocale**.
+Les réponses sont lues en anglais, français, espagnol, italien, portugais et hindi ; la
+voix de l'ordinateur lit les autres langues.
+
+Tout ce qui envoie, supprime, paie ou écrase un fichier attend votre « oui » à voix haute,
+et Échap ou « stop » arrête une commande. Ce qui quitte la machine est détaillé dans
+[PRIVACY.md](../../PRIVACY.md#voice-control-experimental-off-by-default).
 
 ## Pourquoi OxeeOffice
 

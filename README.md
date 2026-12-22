@@ -22,7 +22,7 @@ running on Oxeegen's own models.</p>
   <a href="https://github.com/Oxeegen/OxeeOffice/releases/latest"><img src="https://img.shields.io/github/v/release/Oxeegen/OxeeOffice?color=5E4AF5" alt="Latest release"></a>
   <a href="https://github.com/Oxeegen/OxeeOffice/releases"><img src="https://img.shields.io/github/downloads/Oxeegen/OxeeOffice/total?color=5E4AF5" alt="Downloads"></a>
   <a href="https://github.com/Oxeegen/OxeeOffice/stargazers"><img src="https://img.shields.io/github/stars/Oxeegen/OxeeOffice?style=flat&color=5E4AF5" alt="GitHub stars"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-5E4AF5" alt="Platform: Windows and Linux">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-5E4AF5" alt="Platform: Windows, Linux and macOS">
 </p>
 
 <p align="center">
@@ -34,8 +34,8 @@ running on Oxeegen's own models.</p>
   <a href="PRIVACY.md"><b>Privacy</b></a>
 </p>
 
-OxeeOffice is a desktop office suite for Windows and Linux. It opens and saves
-native `.docx`, `.xlsx` and `.pptx` files, edits PDF, Markdown and HTML, and puts
+OxeeOffice is a desktop office suite for Windows, Linux and macOS. It opens and
+saves native `.docx`, `.xlsx` and `.pptx` files, edits PDF, Markdown and HTML, and puts
 an AI agent next to every document — not a chat box bolted on the side, but an
 editor that reads the file, makes the change, and shows you exactly what it
 touched. OpenDocument files (`.odt`, `.ods`, `.odp` and the `.ott`/`.ots`/`.otp`
@@ -68,6 +68,9 @@ writes the Office format, never the source format.
   OpenAI-compatible inference. You can also bring your own key for Claude,
   OpenAI, Gemini, DeepSeek, Mistral, OpenRouter and many others, or any
   OpenAI-compatible endpoint, local servers included.
+- **Talk to it.** Experimental voice control: say "make a three-slide deck from this"
+  or "undo that" and OxeeOffice edits the open file, with speech running on Oxeegen's
+  own models. Off by default — see [Voice control](#12--voice-control--say-it-and-the-file-changes).
 - **Scriptable and agent-ready.** The app ships a command line and a skill for
   Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and Windsurf,
   so a coding agent can create, convert, read and edit real Office files on your
@@ -76,7 +79,8 @@ writes the Office format, never the source format.
   each new version.
 
 **Get it:** [Windows](https://github.com/Oxeegen/OxeeOffice/releases/latest) (x64) ·
-[Linux](https://github.com/Oxeegen/OxeeOffice/releases/latest) (deb, rpm, AppImage) —
+[Linux](https://github.com/Oxeegen/OxeeOffice/releases/latest) (deb, rpm, AppImage) ·
+[macOS](https://github.com/Oxeegen/OxeeOffice/releases/latest) (Apple silicon) —
 details and requirements in [Download](#download).
 
 ## The apps
@@ -302,6 +306,31 @@ straight onto a Docs page or a Slides slide.
 <td><b>From the board into a deck</b> — Export board → Insert into Slides puts a picture of the board on a slide. The same panel exports PNG, SVG, PDF and Visio <code>.vsdx</code>.</td>
 </tr>
 </table>
+
+### 12 · Voice control — say it, and the file changes
+
+Speak a command and OxeeOffice carries it out in the open document, builds a new one
+from it, or takes the last step back when you say "undo that". It turns pages, zooms and
+steps through a running slide show, takes along files you drop on its window, and on
+Windows and macOS it can also open, read and operate other applications.
+
+- *"Give every September figure above one hundred thousand a red background."*
+- *"Make a three-slide deck from this."*
+- *"Open a whiteboard and draw our order approval flow."*
+- *"Undo that."*
+
+**Experimental, and off by default.** Turn it on under **Settings › General ›
+Experimental › Voice control**; a microphone button appears on the tab bar, and
+Ctrl+Shift+Space (⌘+Shift+Space on a Mac) brings the window forward from anywhere. Speak,
+or type the same command into the window. Speech is recognized and replies are voiced by
+Oxeegen's own speech models with the key you already set under AI Model, and commands run
+on the model in the picker; each of the three can point at another OpenAI-compatible
+endpoint under **Voice control models**. Replies are voiced in English, French, Spanish,
+Italian, Portuguese and Hindi; the computer's own voice reads the other languages.
+
+Anything that sends, deletes, pays or overwrites a file waits for your spoken yes, and
+Esc or "stop" ends a command. What leaves the machine is listed in
+[PRIVACY.md](PRIVACY.md#voice-control-experimental-off-by-default).
 
 ## Why OxeeOffice
 

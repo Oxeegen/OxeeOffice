@@ -5,6 +5,66 @@ What changed in each OxeeOffice release. Installers are on the
 
 ---
 
+## OxeeOffice 0.15.259 — 2026-12-21
+
+Windows x64, Linux x64, macOS (Apple silicon)
+
+### Voice control (experimental, off by default)
+
+- Say or type a command and OxeeOffice carries it out: edit the open document, build a
+  new one from it, turn pages, zoom, step through a running slide show, or undo. On
+  Windows and macOS it can also open, read and operate other applications. Turn it on
+  under **Settings › General › Voice control**; Ctrl+Shift+Space (⌘+Shift+Space on a
+  Mac) brings its window forward.
+- **Runs on Oxeegen:** speech is recognized by `voxee-stt` and replies are voiced by
+  `voxee-tts-mini`, with the key already set under AI Model. Commands run on the model
+  in the picker. Each of the three can use another OpenAI-compatible endpoint.
+- Replies are voiced in English, French, Spanish, Italian, Portuguese and Hindi; the
+  computer's own voice reads the other languages.
+- Anything that sends, deletes, pays or overwrites a file waits for a spoken yes; Esc or
+  "stop" ends a command. [PRIVACY.md](PRIVACY.md) lists what is sent and what stays on
+  the computer.
+
+### AI panels
+
+- LaTeX math in replies is drawn as formulas.
+- A question you send moves to the top of the panel and stays there while the answer
+  fills the space below it.
+- **Docs** lists the AI's changes one row per change: a rewrite shows the old and new
+  text together, accepted or rejected as one.
+- **PDF:** the AI reads, searches and edits text you changed but have not saved yet.
+- **Whiteboard:** the AI can put a generated picture on the board.
+- A custom endpoint may stay silent for up to an hour before it is given up on (it was
+  10 minutes), for slow local models.
+
+### In the editors
+
+- **Markdown:** add your own document themes as CSS files; the theme menu opens the
+  folder, and saving a theme updates the open documents at once.
+- **Sheets:** the Home tab is laid out like Excel's, and every tab shrinks in Excel's
+  order as the window narrows; undoing an auto-fit restores the row's earlier height;
+  drawings that reach past the cells are printed; borders on merged cells print
+  complete; setting a row height no longer damages the row in the file; formulas that
+  name a sheet with accented or other non-English letters follow inserted rows and
+  columns.
+- **Docs:** a document mixing portrait and landscape pages prints each page at full
+  size; dragging in the left margin scrolls across pages; bold, italic and similar
+  settings switched off on purpose stay off after a save.
+- **Slides:** saved decks open in PowerPoint 2007 and 2010, and leftover entries that
+  could make a deck report damage are removed on save.
+- **PDF:** the print window can be dragged and always fits inside the application.
+
+### App
+
+- The update card waits until the first-run guide is finished, and opens centred on the
+  OxeeOffice window.
+- On Windows, installing no longer waits on an application that has stopped responding.
+- **Command line and MCP:** read slide comments and sheet notes; dates before 1900 stay
+  text when a CSV becomes a workbook; dry runs of cell edits change nothing; malformed
+  MCP messages get a proper error.
+
+---
+
 ## OxeeOffice 0.14.1121 — 2026-12-17
 
 Windows x64, Linux x64, macOS (Apple silicon)
