@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./ai-panel-prefs": "./src/ai-panel-prefs.ts",
     "./command-key": "./src/command-key.ts",
+    "./view-control": "./src/view-control.ts",
     "./ribbon-fit-motion": "./src/ribbon-fit-motion.ts",
     "./font-list": "./src/font-list.ts",
     "./measurement": "./src/measurement.ts",
@@ -49,6 +50,7 @@
     "@genoffice/i18n": "*",
     "@genoffice/pptx-render": "*",
     "@genoffice/agent-core": "*",
-    "@genoffice/ai-provider": "*"
+    "@genoffice/ai-provider": "*",
+    "katex": "^0.18.2"
   }
 }

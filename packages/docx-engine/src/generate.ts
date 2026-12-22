@@ -77,6 +77,8 @@ export interface ImagePatch {
    */
   posOffsetX?: number
   posOffsetY?: number
+  /** posOffsetX counts from the text area's left edge though the anchor names a side-margin strip */
+  posXFromMargin?: boolean
   /** rotation in degrees clockwise; 0 removes the rot attribute; undefined keeps */
   rotDeg?: number
   /** mirror flips; false removes the attribute; undefined keeps */
@@ -217,6 +219,11 @@ export function patchImageParagraphXml(xml: string, patch: ImagePatch): string {
   }
   setOffset('H', patch.posOffsetX)
   setOffset('V', patch.posOffsetY)
+  if (patch.posXFromMargin && patch.posOffsetX !== undefined && Number.isFinite(patch.posOffsetX))
+    out = out.replace(
+      /(<wp:positionH\b[^>]*\brelativeFrom=")(?:leftMargin|rightMargin)(")/,
+      '$1margin$2',
+    )
   return out
 }
 
@@ -4917,6 +4924,11 @@ function rawOnOff(xml: string | undefined): boolean | undefined {
   return !['0', 'false', 'none', 'off'].includes(val.toLowerCase())
 }
 
+/** A model false is the run's own off, which only an off element in the raw rPr matches */
+function rawToggleEqual(xml: string | undefined, model: boolean | undefined): boolean {
+  return model === false ? rawOnOff(xml) === false : rawBool(xml) === !!model
+}
+
 const rawInt = (xml: string | undefined): number | undefined => {
   const v = rawAttr(xml, 'w:val')
   if (v === undefined) return undefined
@@ -5225,15 +5237,15 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
         )
       }
       case 'bold':
-        return rawBool(rawOf(cs ? 'w:bCs' : 'w:b')) === !!run.bold
+        return rawToggleEqual(rawOf(cs ? 'w:bCs' : 'w:b'), run.bold)
       case 'italic':
-        return rawBool(rawOf(cs ? 'w:iCs' : 'w:i')) === !!run.italic
+        return rawToggleEqual(rawOf(cs ? 'w:iCs' : 'w:i'), run.italic)
       case 'strike':
-        return rawBool(rawOf('w:strike')) === !!run.strike
+        return rawToggleEqual(rawOf('w:strike'), run.strike)
       case 'caps':
         return rawCaps(rawOf('w:caps'), rawOf('w:smallCaps')) === run.caps
       case 'dstrike':
-        return rawBool(rawOf('w:dstrike')) === !!run.dstrike
+        return rawToggleEqual(rawOf('w:dstrike'), run.dstrike)
       // `vanish` may be style-inherited; only the run's own value is compared
       case 'vanish':
         return run.vanishOwn === undefined || rawOnOff(rawOf('w:vanish')) === run.vanishOwn

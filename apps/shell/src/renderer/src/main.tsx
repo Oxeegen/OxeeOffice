@@ -9,6 +9,7 @@ import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/ai-model-picker.css'
 import '@genoffice/ui/ai-usage.css'
 import '@genoffice/ui/ai-skills.css'
+import 'katex/dist/katex.min.css'
 import './home.css'
 import './tabbar.css'
 // OxeeOffice brand hook — must stay after upstream's stylesheets (brand/README.md)

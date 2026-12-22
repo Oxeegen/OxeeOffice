@@ -70,6 +70,14 @@ try {
   check(!existsSync(join(dir, 'GenOffice.exe')), 'GenOffice.exe present in the package')
   check(!existsSync(join(dir, 'GenOffice.app')), 'GenOffice.app present in the package')
 
+  // 3a. voice control's helper for other applications: upstream only warns when it does
+  // not compile, and the release would then promise something it cannot do
+  const windows = existsSync(join(dir, `${brand.productName}.exe`))
+  if (mac || windows) {
+    const helper = join(res, 'native', windows ? 'desktop-sidecar.exe' : 'desktop-sidecar')
+    check(existsSync(helper), `voice control helper missing: ${helper} (did it compile in beforePack?)`)
+  }
+
   // 3b. macOS: Info.plist is written at packaging time, after the renamer ran,
   // and its names show in Finder, the menu bar and permission prompts
   if (mac) {

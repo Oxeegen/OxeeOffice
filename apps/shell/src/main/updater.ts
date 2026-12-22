@@ -541,7 +541,7 @@ let started = false
 let dismissedVersion: string | null = null
 // re-shows the GENOFFICE_FAKE_UPDATE window so the manual check is
 // exercisable in dev runs too
-let fakeShowAgain: (() => void) | null = null
+let fakeShowAgain: ((userAsked?: boolean) => void) | null = null
 let manualCheckInFlight = false
 // set by initAutoUpdater; drops the download state of the channel being left
 let resetDownloadFlow: (() => void) | null = null
@@ -622,7 +622,7 @@ export async function checkForUpdatesNow(): Promise<void> {
   try {
     const lang = getUiLang()
     if (fakeShowAgain) {
-      fakeShowAgain()
+      fakeShowAgain(true)
       return
     }
     if (!updaterActive) {
@@ -833,7 +833,9 @@ export function initAutoUpdater(
       // (a background recheck stays quiet)
       if (manualCheckInFlight && !isUpdateWindowOpen()) {
         const version = latestSeenVersion ?? info.version
-        showUpdateWindow(getWindow(), { ...initialState(version), phase, percent }, actions)
+        showUpdateWindow(getWindow(), { ...initialState(version), phase, percent }, actions, {
+          userAsked: true,
+        })
       }
       return
     }
@@ -867,7 +869,9 @@ export function initAutoUpdater(
     // in-progress download or a terminal 'manual' fallback back to the
     // "Update Now" offer
     if (sameVersionRecheck && isUpdateWindowOpen()) return
-    showUpdateWindow(getWindow(), { ...initialState(info.version), phase, percent }, actions)
+    showUpdateWindow(getWindow(), { ...initialState(info.version), phase, percent }, actions, {
+      userAsked: manualCheckInFlight,
+    })
   })
 
   autoUpdater.on('download-progress', (progress) => {
@@ -930,6 +934,7 @@ function initFakeUpdate(getWindow: () => BrowserWindow | null, version: string):
       log('[fake] open download page requested')
     },
   }
-  fakeShowAgain = () => showUpdateWindow(getWindow(), initialState(version), actions)
+  fakeShowAgain = (userAsked = false) =>
+    showUpdateWindow(getWindow(), initialState(version), actions, { userAsked })
   setTimeout(() => fakeShowAgain?.(), 1500)
 }

@@ -3,8 +3,16 @@ import { execSync } from 'node:child_process'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+
+/// A narrow window folds ribbon groups into one button (Excel's ribbon
+/// scaling); open the control's group first when it is folded away.
+async function reveal(sheets: Page, control: Locator): Promise<Locator> {
+  if (await control.isVisible()) return control
+  await sheets.locator('.ribbon-group', { has: control }).locator('.ribbon-group-fold').click()
+  return control
+}
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 
@@ -33,6 +41,47 @@ function sheetXml(workbookPath: string): string {
 }
 
 test.describe('sheets: ribbon batch-1 features', () => {
+  test('a folded group opened in a narrow window stays closed after the window widens and narrows again', async () => {
+    const launched = await launchShell({
+      onboardingSeen: true,
+      videoDir: 'sheets-ribbon-fold-resize',
+      openFile: FIXTURE,
+    })
+    try {
+      const sheets = await waitForPageWithUrl(launched.app, '://sheets/')
+      await waitForWorkbook(sheets)
+      const setWidth = (width: number): Promise<void> =>
+        launched.app.evaluate(({ BrowserWindow }, w) => {
+          for (const win of BrowserWindow.getAllWindows()) win.setContentSize(w, 800)
+        }, width)
+      const folded = (): Promise<string[]> =>
+        sheets
+          .locator('.ribbon-group.ribbon-collapsed[data-group]:visible')
+          .evaluateAll((groups) => groups.map((group) => group.getAttribute('data-group') ?? ''))
+
+      await setWidth(1600)
+      await sheets.waitForTimeout(500)
+      const foldedWide = await folded()
+      await setWidth(760)
+      let id: string | undefined
+      await expect
+        .poll(async () => (id = (await folded()).find((key) => !foldedWide.includes(key))))
+        .toBeTruthy()
+      const group = sheets.locator(`.ribbon-group[data-group="${id}"]:visible`)
+
+      await group.locator('.ribbon-group-fold').click()
+      await expect(group).toHaveAttribute('data-group-open', /.*/)
+      await setWidth(1600)
+      await expect(group).not.toHaveClass(/ribbon-collapsed/)
+      await expect(group).not.toHaveAttribute('data-group-open', /.*/)
+      await setWidth(760)
+      await expect(group).toHaveClass(/ribbon-collapsed/)
+      await expect(group).not.toHaveAttribute('data-group-open', /.*/)
+    } finally {
+      await closeAndSaveVideo(launched, 'sheets-ribbon-fold-resize')
+    }
+  })
+
   test('headings toggle, zoom to selection, names, watch window, calc options', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'genoffice-ribbon-e2e-'))
     const workbook = join(scratch, 'ribbon-batch.xlsx')
@@ -55,12 +104,19 @@ test.describe('sheets: ribbon batch-1 features', () => {
       await sheets.mouse.move(origin.x + 87 + 43, origin.y + 20 * 2 + 10, { steps: 8 })
       await sheets.mouse.up()
       await sheets.getByRole('button', { name: 'Formulas' }).click()
-      await sheets.locator('span.styles-row', { hasText: 'Create from Selection' }).click()
+      await (
+        await reveal(
+          sheets,
+          sheets.locator('span.styles-row', { hasText: 'Create from Selection' }),
+        )
+      ).click()
       await sheets.getByRole('option', { name: 'From top row' }).click()
       await expect(status).toContainText('Created 2 names', { timeout: 5_000 })
 
       // ── Use in Formula lists the new names ──
-      await sheets.locator('span.styles-row', { hasText: 'Use in Formula' }).click()
+      await (
+        await reveal(sheets, sheets.locator('span.styles-row', { hasText: 'Use in Formula' }))
+      ).click()
       await expect(sheets.getByRole('listbox')).toBeVisible()
       await sheets.keyboard.press('Escape')
 

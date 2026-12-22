@@ -88,11 +88,14 @@ const config = {
 
   mac: {
     ...upstream.mac,
-    // upstream's prompt names GenOffice; Info.plist is written after the renamer ran
-    extendInfo: {
-      ...upstream.mac.extendInfo,
-      NSMicrophoneUsageDescription: `${brand.productName} records your narration when you record a slide show.`,
-    },
+    // upstream's permission prompts name GenOffice; Info.plist is written after the
+    // renamer ran, so the names are replaced here (verify-package.mjs checks them)
+    extendInfo: Object.fromEntries(
+      Object.entries(upstream.mac.extendInfo ?? {}).map(([key, value]) => [
+        key,
+        typeof value === 'string' ? value.replace(/\bGenOffice\b/g, brand.productName) : value,
+      ]),
+    ),
     // ad-hoc signing cannot use the hardened runtime without extra entitlements,
     // and only notarization needs it
     ...(macSigned ? {} : { identity: '-', hardenedRuntime: false }),

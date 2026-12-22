@@ -37,6 +37,7 @@ export {
 } from './custom-profile'
 export type { ResolvedCustomProfile } from './custom-profile'
 export { isOpenAiChatModel, liveModelList } from './live-models'
+export { AI_WATCHDOG_MAX_TIMEOUT_MS } from './watchdog'
 export { endpointSupportsVision, getProviderAdapter, modelLacksVision } from './registry'
 export { thinkingShapeFor, type ThinkingEffort, type ThinkingShape } from './thinking-effort'
 // OxeeOffice brand hook: Oxee models' effort levels (composer chip, Settings)
@@ -56,6 +57,7 @@ export { AI_SEARCH_PROVIDERS } from './search-settings'
 // OxeeOffice brand hook: the Oxeegen layer, browser-safe parts
 export {
   isHiddenProvider,
+  OXEEGEN_DEFAULT_BASE_URL,
   OXEEGEN_REGIONS,
   oxeegenDeckPageConcurrency,
   oxeegenDeckPageReferences,

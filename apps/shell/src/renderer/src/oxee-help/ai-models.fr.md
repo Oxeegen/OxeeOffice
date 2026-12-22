@@ -20,6 +20,15 @@ Les modèles et les clés se configurent dans les Paramètres (le bouton **Param
 - Les paramètres acceptent le chemin d’un programme CLI local (les répertoires personnel non ASCII et un préfixe ~ fonctionnent ; ~ est développé automatiquement) ; Détecter les modèles sonde les modèles disponibles du CLI.
 - La validation vérifie uniquement l’existence — aucune restriction de jeu de caractères.
 
+## Commande vocale (expérimental)
+
+- Activez-la dans **Paramètres ▸ Général ▸ Commande vocale**. Un bouton de microphone apparaît dans la barre d’onglets, et **Ctrl+Maj+Espace** (⌘+Maj+Espace sur Mac) fait venir la fenêtre vocale depuis n’importe quelle application ; le raccourci est modifiable.
+- Dites ou tapez une commande : « mets le titre en gras », « page suivante », « fais une présentation de trois diapositives à partir de ce fichier », « annule ». Déposez des fichiers sur la fenêtre pour les joindre à la prochaine commande.
+- La **reconnaissance vocale** et les **réponses vocales** passent par Oxeegen (`voxee-stt` et `voxee-tts-mini`) avec la clé de Modèle IA. Les commandes passent par le **modèle principal**, celui choisi dans Modèle IA, à son niveau de raisonnement. Dans **Modèles de commande vocale**, chacun peut utiliser un autre point de terminaison compatible OpenAI, et **Tester** vérifie les trois.
+- Les réponses sont lues en anglais, français, espagnol, italien, portugais et hindi. La voix de l’ordinateur lit les autres langues. Une commande tapée reçoit une réponse écrite.
+- Sous Windows et macOS, elle peut aussi ouvrir, lire et utiliser d’autres applications ; macOS demande d’abord les autorisations Accessibilité et Enregistrement de l’écran. Tout ce qui envoie, supprime, paie ou écrase un fichier attend votre « oui » à voix haute. **Échap**, le bouton d’arrêt ou « stop » arrête une commande.
+- **À garder en tête** contient des consignes suivies à chaque commande : comment vous appeler, la langue des réponses, vos applications préférées.
+
 ## Quand les changements s’appliquent
 
 - Les changements de modèle et de point de terminaison s’appliquent immédiatement ; une conversation en cours conserve l’ancienne configuration jusqu’à son tour suivant.

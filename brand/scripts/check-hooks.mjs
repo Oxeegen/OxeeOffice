@@ -255,6 +255,69 @@ const HOOKS = [
     why: 'privacy test asserts the no-analytics statement',
     must: ['sends no usage analytics'],
   },
+  // ── Voice control on Oxeegen (apps/shell/src/shared/oxeegen-voice.ts) ──
+  {
+    file: 'apps/shell/src/shared/voice-models.ts',
+    why: 'voice control never picks Genspark: speech on Oxeegen, commands on the picker model',
+    must: ['const oxeegen = oxeegenVoiceChoice(settings)\n  if (oxeegen) return oxeegen', "if (provider === 'genspark' || provider === 'oxeegen') {"],
+  },
+  {
+    file: 'apps/shell/src/main/voice/voice-control.ts',
+    why: 'every speech request goes through the Oxeegen endpoint; upstream falls back to its own service',
+    must: [
+      'await recognizeWith(speechModels(voiceModels()), pcm, stream, said)',
+      'const settings = speechModels(voiceModels(), text)',
+      "const settings = speechModels(chosen, 'Test.')",
+      'if (!oxeegenCanSpeak(voiceModels(), text, getUiLang())) return text',
+      "if (gap === 'sign-in' && oxeegenLayerEnabled()) {",
+      'Boolean(oxeegenConfig()?.apiKey?.trim())',
+    ],
+  },
+  {
+    file: 'apps/shell/src/main/voice/voice-control.ts',
+    why: "upstream's Chinese vocabulary hint turns French speech into Chinese",
+    must: ['oxeegenLayerEnabled() ? OXEEGEN_ASR_PROMPT : ASR_PROMPT'],
+  },
+  {
+    file: 'apps/shell/src/main/voice/voice-asr.ts',
+    why: 'silence and noise ("you", ".") are not commands',
+    must: ['if (!text || isOxeegenAsrJunk(text)) return'],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/voice/voice.ts',
+    why: "the computer's own voice reads a reply in its language",
+    must: ['? replyLang(text, document.documentElement.lang)'],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/voice/VoiceModelsSettings.tsx',
+    why: 'Oxeegen offered for speech, Genspark not',
+    must: [
+      'oxeegenVoiceProviders(block) ??',
+      "(provider === 'genspark' || provider === 'oxeegen') && (",
+      // not s[`${block}Genspark`]: the renamer turns that key into one that does not exist
+      '{ asr: s.asrGenspark, tts: s.ttsGenspark, fast: s.fastGenspark }[block]',
+    ],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/voice/i18n/strings-voice-ui.ts',
+    why: 'no Genspark sign-in wording in voice control',
+    must: ['oxeegenVoiceUi(dicts[lang] ?? dicts.en, lang)'],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/voice/shell-entry.tsx',
+    why: 'the switch says where speech goes',
+    must: ["oxeegenVoiceDesc(lang) ?? t('setVoiceControlDesc')"],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/SettingsModal.tsx',
+    why: 'the voice section stays outside the analytics guard (the merge put it inside in 0.15.259)',
+    must: ['                )}\n                <VoiceSettingsSection t={t} />'],
+  },
+  {
+    file: 'apps/shell/native/build-win.mjs',
+    why: "the desktop helper compiles without the .NET 4.8 targeting pack",
+    must: ["join(framework, 'WPF', name)"],
+  },
   // ── Reasoning levels for Oxee models (packages/ai-provider/src/oxee-effort.ts) ──
   {
     file: 'packages/ai-provider/src/thinking-effort.ts',
@@ -355,6 +418,9 @@ const FORK_FILES = [
   'packages/ui/src/oxee-mark.tsx',
   'packages/ai-provider/src/oxee-effort.ts',
   'packages/ui/src/oxee-effort-chip.tsx',
+  'apps/shell/src/shared/oxeegen-voice.ts',
+  'apps/shell/src/renderer/src/voice/i18n/oxeegen-voice-ui.ts',
+  'apps/shell/tests/oxeegen-voice.test.ts',
   'apps/shell/src/renderer/src/oxee-help/index.ts',
   ...['ai-models', 'home-screen', 'install', 'settings-integrations'].flatMap((t) => ['en', 'fr'].map((l) => `apps/shell/src/renderer/src/oxee-help/${t}.${l}.md`)),
   'brand/scripts/make-help-figures.mjs',

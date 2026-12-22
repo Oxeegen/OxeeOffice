@@ -37,6 +37,7 @@ Outside this directory, fork-owned files:
 | `.github/workflows/brand-ci.yml` | `check-ee` + `check-hooks` on every push and PR. |
 | `packages/ai-provider/src/oxeegen.ts` (+ `tests/oxeegen.test.ts`) | The Oxeegen AI layer: chat/media/search catalogue entries, US/EU endpoints, models, adapter, defaults, settings migration, layer switch. |
 | `packages/ai-search/src/brave.ts` (+ `tests/oxeegen-search.test.ts`) | Brave web and image search behind the Oxeegen search entry. |
+| `apps/shell/src/shared/oxeegen-voice.ts`, `apps/shell/src/renderer/src/voice/i18n/oxeegen-voice-ui.ts` (+ `tests/oxeegen-voice.test.ts`) | Voice control on Oxeegen: models, voices, endpoint, wording. |
 | `apps/shell/src/renderer/src/oxeegen-settings.tsx` | Settings pieces: region buttons, hints, hidden Account section, Settings button glyph, onboarding slide filter. |
 | `apps/shell/src/renderer/src/oxee-help/` | OxeeOffice's own manual pages (see "The user manual"). |
 | `brand/scripts/make-help-figures.mjs`, `help-extra-figures.ts`; `brand/assets/help/` | The manual's figures captured on OxeeOffice. |
@@ -155,6 +156,33 @@ only needed its logo in `packages/ui/src/provider-logos.tsx`), and our tab tear-
 (upstream detaches every editor, by menu or by dragging the tab off the strip, and
 docks a window back by dragging it onto the strip).
 
+## Voice control
+
+Upstream's voice control (0.15.259, experimental, off by default) follows the Genspark
+sign-in for all three of its services. `apps/shell/src/shared/oxeegen-voice.ts` replaces
+that:
+
+| Block | OxeeOffice |
+| --- | --- |
+| Speech recognition | `voxee-stt`, `/audio/transcriptions`, 0.2-0.4 s a command |
+| Spoken replies | `voxee-tts-mini`, `/audio/speech`, about 0.7 s; voice picked by the reply's language |
+| Commands | the model in the picker, at its reasoning level |
+
+- A block on Oxeegen is turned into a custom endpoint **for the request only**, so
+  upstream's custom path does the work and the key is never copied to `voice-models.json`.
+  `chosenVoiceModels` never returns `genspark`; without a key the readiness check stops
+  the request before anything is sent. A new request path in `voice-control.ts` must take
+  its settings from `speechModels()`: upstream's fallback is its own service.
+- Look texts up by property (`s.asrGenspark`), never by a template key such as
+  `${block}Genspark`: the renamer rewrites names inside literals, so the built app would
+  look for `asrOxeegen` and show nothing.
+- Upstream primes the recognizer with a **Chinese** sentence. With it, `voxee-stt` wrote a
+  French command as Chinese text; `OXEEGEN_ASR_PROMPT` is English and leaves the other
+  languages alone.
+- Checked on 2026-12-21: `voxee-tts`, `Oxee-whisper` and `voxee-stt-realtime` answered HTTP
+  500 on the US endpoint. `voxee-tts-mini` garbles German and Japanese and has no Chinese
+  voice, so those replies go to the computer's own voice (`oxeegenCanSpeak`).
+
 ## The user manual
 
 Upstream's in-app manual (Help tab, F1; `apps/shell/src/renderer/src/i18n/help/`,
@@ -200,6 +228,10 @@ comment `OxeeOffice brand hook`.
 | `apps/shell/src/renderer/src/{Home,Onboarding,provider-logos}.tsx` | Sidebar button is Settings; no GenTeam/credits slide or analytics notice; Oxeegen logo. |
 | `apps/shell/tests/privacy-doc.test.ts` | Asserts PRIVACY.md's no-analytics statement instead of an event list. |
 | AI panels and ribbon icons of sheets, slides, pdf, markdown, html; `packages/ui/src/GensparkPanel.tsx` (the shared panel of Docs and Whiteboard, since 0.14.953) | `GensparkMark` renders the Oxee mark. |
+| `apps/shell/native/build-win.mjs` | The desktop helper also compiles against the runtime's WPF assemblies (no 4.8 targeting pack needed); `verify-package.mjs` fails a Windows or Mac package without the helper. |
+| `apps/shell/src/shared/voice-models.ts`, `voice-shell-api.ts` | Voice control: speech on Oxeegen, commands on the picker model; Genspark is never chosen. |
+| `apps/shell/src/main/voice/voice-control.ts`, `voice-asr.ts` | Speech requests go to the Oxeegen endpoint with the AI Model key; our recognizer hint; silence ("you") and noise (".") are not commands. |
+| `apps/shell/src/renderer/src/voice/` (`VoiceModelsSettings.tsx`, `shell-entry.tsx`, `voice.ts`, `i18n/strings-voice-ui.ts`) | Oxeegen in the provider lists, wording without a sign-in, the computer's voice in the reply's language. |
 | `apps/shell/src/main/file-index/decider.ts` | No `X-Pplx-Integration: genoffice` tag on the reranker's Perplexity calls. |
 | `apps/shell/electron-builder.brand.cjs` (brand file) | AppImage desktop entry (upstream's names its repository); `x-oxeeoffice-whiteboard` MIME id. |
 | `packages/ui/src/index.ts`, `provider-logos.tsx` | Oxee mark export; Oxeegen logo in the shared provider logos (model picker, Settings). |

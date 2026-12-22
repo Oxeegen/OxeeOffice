@@ -35,6 +35,7 @@ import {
   selectCustomEndpoint,
   upsertCustomEndpoint,
   AI_CUSTOM_PROTOCOLS,
+  AI_WATCHDOG_MAX_TIMEOUT_MS,
 } from '@genoffice/ai-provider/browser'
 import type {
   AiCustomCompat,
@@ -70,6 +71,7 @@ import {
   oxeegenLayerEnabled,
   visibleSettingsSections,
 } from './oxeegen-settings'
+import { VoiceSettingsSection } from './voice/shell-entry'
 import { FoundSkills } from './FoundSkills'
 import { CountUp, useSlidingIndicator } from './settings-fx'
 import {
@@ -78,6 +80,8 @@ import {
   type MeasurementUnit,
   type MeasurementUnitState,
 } from '@genoffice/ui/measurement'
+
+const IDLE_TIMEOUT_MAX_SECONDS = AI_WATCHDOG_MAX_TIMEOUT_MS / 1000
 
 const UNIT_LABEL_KEYS = {
   in: 'setUnitIn',
@@ -1057,7 +1061,7 @@ function AiModelPane({ t }: { t: TFunc }) {
                   className="set-input set-num-input"
                   type="number"
                   min={1}
-                  max={600}
+                  max={IDLE_TIMEOUT_MAX_SECONDS}
                   step={10}
                   value={
                     endpoint.idleTimeoutMs === undefined
@@ -1074,7 +1078,8 @@ function AiModelPane({ t }: { t: TFunc }) {
                     const seconds = Number.parseInt(raw, 10)
                     if (!Number.isFinite(seconds)) return
                     updateEndpointProfile({
-                      idleTimeoutMs: Math.max(1, Math.min(600, seconds)) * 1000,
+                      idleTimeoutMs:
+                        Math.max(1, Math.min(IDLE_TIMEOUT_MAX_SECONDS, seconds)) * 1000,
                     })
                   }}
                 />
@@ -2699,6 +2704,7 @@ export function SettingsModal({
                   />
                 </div>
                 )}
+                <VoiceSettingsSection t={t} />
               </>
             )}
             {section === 'integrations' && (
