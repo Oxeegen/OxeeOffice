@@ -328,8 +328,9 @@ on the model in the picker; each of the three can point at another OpenAI-compat
 endpoint under **Voice control models**. Replies are voiced in English, French, Spanish,
 Italian, Portuguese and Hindi; the computer's own voice reads the other languages.
 
-Anything that sends, deletes, pays or overwrites a file waits for your spoken yes, and
-Esc or "stop" ends a command. What leaves the machine is listed in
+Anything that sends, deletes, pays or overwrites a file waits for your yes, spoken or
+clicked on the card that asks, and Esc or "stop" ends a command. What leaves the machine
+is listed in
 [PRIVACY.md](PRIVACY.md#voice-control-experimental-off-by-default).
 
 ## Why OxeeOffice

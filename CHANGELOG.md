@@ -5,6 +5,70 @@ What changed in each OxeeOffice release. Installers are on the
 
 ---
 
+## OxeeOffice 0.15.549 — 2026-12-25
+
+Windows x64, Linux x64, macOS (Apple silicon)
+
+### In every editor
+
+- The toolbars are redrawn in one style with new icons. Save, undo and redo sit at the
+  left of the top row, with an AutoSave switch in every editor but PDF. In Markdown, HTML
+  and Sheets, **Save As** and **Name with AI** are now in the File menu.
+- Dialogs can be dragged by their title.
+- The AI panels of Docs, Sheets and Slides suggest first requests that fit the open file:
+  one set for an empty file, another for one with content.
+
+### Voice control (experimental, off by default)
+
+- Plain commands such as "next page", "go to page 5", "undo", "fit to width" or "go home"
+  run at once, without the model, when OxeeOffice is the window in front.
+- Anything that sends, deletes, pays or overwrites a file shows a card with **Go ahead**
+  and **Cancel**, answered by a click or by voice. Without an answer within a minute,
+  nothing is done.
+- A running command also stops when you say so in other words, such as "drop the whole
+  thing".
+- It can close and reopen tabs, repeat the last step with "again", drag on the screen,
+  and tell you how it went when an AI panel finishes a task it was given.
+- The log on your computer keeps only the length of text typed into a field, not the text.
+
+### In the editors
+
+- **Docs:** pictures gain Tight and Through wrapping, distances from the text and position
+  settings; tables can run right to left; "Set as Default" in the paragraph dialog can
+  apply to every new document; deleting the paragraph between two tables joins them;
+  editing text leaves the fields, links, comments and bookmarks of the paragraph as they
+  were in the file; tall table rows split over pages with their headers repeated; 3-D
+  charts and text reflections are drawn; the spelling check also covers the languages
+  Windows has a dictionary for; RTF files named .doc open.
+- **Docs:** the label of the File button is readable again.
+- **Sheets:** a dialog for custom margins, headers and footers; numbers stored as text
+  offer to be converted; a picture in a cell can become a floating picture; AI edits can
+  be reverted and applied again; print areas, repeated titles and table names follow
+  inserted rows and columns; long text prints across empty cells and pages; one sheet of
+  a large workbook can be printed; CSV files with other separators are recognized;
+  Chinese text sorts by pinyin.
+- **Slides:** Presenter View copes with screens being swapped or plugged in; a click
+  during an animation moves on; glow and shadow match PowerPoint; the Home tab is laid out
+  like PowerPoint's.
+- **PDF:** company seals: a saved seal picture placed at its real width, or split across
+  the edges of all pages. Stamps already in a file can be moved, resized and deleted.
+- **Whiteboard:** boards are saved as `.board` files, and `.whiteboard` files still open;
+  a dark board; the AI knows which part of the board you are looking at. The Send button
+  no longer slips out of the message box.
+
+### App
+
+- **Safer updates on Windows:** an automatic update is installed beside the running
+  version and swapped in at the end, so an interrupted update leaves a working
+  application. A declined update stays quiet for seven days.
+- OxeeOffice is listed under **Default apps** in Windows. Text, JSON, .doc, .ppt and Visio
+  files stay with the application they had, with OxeeOffice offered under **Open with**.
+- On Linux, documents handed over as `file://` addresses open.
+- A custom AI endpoint can use the OpenAI Responses protocol.
+- **Web page to Word** keeps the pictures found in links, headings, lists and tables.
+
+---
+
 ## OxeeOffice 0.15.259 — 2026-12-21
 
 Windows x64, Linux x64, macOS (Apple silicon)

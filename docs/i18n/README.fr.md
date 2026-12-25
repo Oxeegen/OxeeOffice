@@ -346,8 +346,9 @@ vers un autre point de terminaison compatible OpenAI dans **Modèles de commande
 Les réponses sont lues en anglais, français, espagnol, italien, portugais et hindi ; la
 voix de l'ordinateur lit les autres langues.
 
-Tout ce qui envoie, supprime, paie ou écrase un fichier attend votre « oui » à voix haute,
-et Échap ou « stop » arrête une commande. Ce qui quitte la machine est détaillé dans
+Tout ce qui envoie, supprime, paie ou écrase un fichier attend votre « oui », à voix haute
+ou d'un clic sur la carte qui pose la question, et Échap ou « stop » arrête une commande.
+Ce qui quitte la machine est détaillé dans
 [PRIVACY.md](../../PRIVACY.md#voice-control-experimental-off-by-default).
 
 ## Pourquoi OxeeOffice

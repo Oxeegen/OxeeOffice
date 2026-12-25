@@ -1,6 +1,6 @@
 # OxeeOffice Privacy
 
-Last updated: December 21, 2026. Applies to OxeeOffice 0.10.488 and later, the
+Last updated: December 25, 2026. Applies to OxeeOffice 0.10.488 and later, the
 first releases built from this repository.
 
 OxeeOffice opens, edits, saves and converts documents on your computer. Document
@@ -78,13 +78,17 @@ and region set under **AI Model**, or the speech and model endpoints you fill in
 Voice control acts on this computer with the permissions you grant it (Accessibility
 and Screen Recording on macOS). What it reads off a web page, a document or another
 application's window is content it works from, and such content can try to steer it.
-Actions that send, delete, pay or overwrite a file wait for your spoken yes, and Esc,
-the top-left screen corner, the Stop button or saying stop ends a command; watch what it
-does in applications that hold anything you would not want sent or changed.
+Actions that send, delete, pay or overwrite a file wait for your yes, spoken or clicked
+on the card that asks; with no answer within a minute, nothing is done. Esc, the top-left
+screen corner, the Stop button or saying stop ends a command. A command acts on the window
+in front, so check which one that is, and watch what it does in applications that hold
+anything you would not want sent or changed.
 
 A log of commands stays on this computer, in `voice-log.jsonl` in the application's
-settings folder: what was heard, what was replied and the steps taken, without clipboard
-contents. It is kept to about 2 MB, is never uploaded, and can be deleted at any time.
+settings folder: what was heard, what was replied and the steps taken, with the titles of
+the windows they reached. Clipboard contents are left out, and of text typed into a field
+only its length is kept. The log is kept to about 2 MB, is never uploaded, and can be
+deleted at any time.
 
 ## What is never sent
 
