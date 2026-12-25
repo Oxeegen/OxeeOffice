@@ -171,6 +171,15 @@ export function oxeegenSpeechSettings(
   }
 }
 
+/**
+ * The model for the stop check: said mid-command, is it "stop"? One word, wanted within
+ * 3 s while the command waits, so it does not reason, whatever level is picked.
+ */
+export function oxeegenOneWord<T extends { provider: string; config: object }>(target: T): T {
+  if (!oxeegenLayerEnabled() || target.provider !== 'oxeegen') return target
+  return { ...target, config: { ...target.config, oxeegenNoThinking: true } }
+}
+
 /** voxee-stt writes "you" for silence and "." for noise: neither is a command. */
 const SILENCE = new Set(['', 'you', 'thankyou'])
 

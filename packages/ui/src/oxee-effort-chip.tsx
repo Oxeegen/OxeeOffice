@@ -12,11 +12,23 @@ import { useDismissablePopover } from './popover-dismiss'
 /** The chip's short form; the menu and the tooltip carry the full names. */
 const CHIP_LABELS: Readonly<Record<string, string>> = { none: 'Off', low: 'Low', xhigh: 'X-High', max: 'Max' }
 
+const narrow = (pill: string): string =>
+  `.ai-input-footer:has(${pill}) .ai-model-picker:has(.oxee-effort-chip)>.ai-model-chip:not(.oxee-effort-chip)`
+
 /** Keeps the model name readable beside the chip in a narrow composer footer. */
 const FOOTER_CSS =
   '.ai-model-picker:has(.oxee-effort-chip){min-width:150px;flex-shrink:0}' +
   '.ai-model-picker:has(.oxee-effort-chip)>.ai-model-chip:not(.oxee-effort-chip){min-width:72px}' +
-  '.oxee-effort-chip{flex:0 0 auto;padding:0 6px 0 5px}'
+  '.oxee-effort-chip{flex:0 0 auto;padding:0 6px 0 5px}' +
+  // Docs (track-changes pill) and Whiteboard (scope pill) have one more pill in the row. Where the
+  // model chip shows only its mark it takes only the mark's room; the whiteboard has no rule of its
+  // own for that, and its Send button was pushed out of the box.
+  '@container ai-input-footer (max-width:340px){' +
+  `${narrow('.ai-track-btn')}{min-width:0}}` +
+  '@container ai-input-footer (max-width:420px){' +
+  `${narrow('.whiteboard-ai-context-pill')}{min-width:0;gap:4px;padding:0 8px}` +
+  `${narrow('.whiteboard-ai-context-pill')} .ai-model-chip-text{display:none}}` +
+  '.ai-input-footer:has(.ai-track-btn,.whiteboard-ai-context-pill) .ai-model-picker:has(.oxee-effort-chip){min-width:0}'
 
 /**
  * OxeeOffice: the reasoning level of the active Oxee model, as a second chip

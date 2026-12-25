@@ -276,7 +276,15 @@ const HOOKS = [
   {
     file: 'apps/shell/src/main/voice/voice-control.ts',
     why: "upstream's Chinese vocabulary hint turns French speech into Chinese",
-    must: ['oxeegenLayerEnabled() ? OXEEGEN_ASR_PROMPT : ASR_PROMPT'],
+    must: ['oxeegenLayerEnabled() ? OXEEGEN_ASR_PROMPT : asrPrompt(getUiLang())'],
+  },
+  {
+    file: 'apps/shell/src/main/voice/voice-control.ts',
+    why: 'the one-word "is that a stop?" check answers within its 3 s: no reasoning, whatever level is picked',
+    must: [
+      'const target = oneWord ? oxeegenOneWord(mainModel()!) : mainModel()!',
+      'ask: (request, signal) => fastRound(voiceModels(), request, signal, true)',
+    ],
   },
   {
     file: 'apps/shell/src/main/voice/voice-asr.ts',
@@ -333,6 +341,11 @@ const HOOKS = [
     file: 'packages/ui/src/AiModelPicker.tsx',
     why: 'reasoning level chip next to the model',
     must: ["import { OxeeEffortChip } from './oxee-effort-chip'", '<OxeeEffortChip'],
+  },
+  {
+    file: 'apps/docs/src/renderer/styles.css',
+    why: 'the File button keeps its own label colour (it was grey on blue)',
+    must: ['.ribbon-tab:not(.ribbon-tab-file) {', '.ribbon-tab:not(.ribbon-tab-file):hover {'],
   },
   {
     file: 'apps/shell/src/renderer/src/SettingsModal.tsx',

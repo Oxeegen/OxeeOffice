@@ -21,7 +21,26 @@
     return { type: 'para', runs, style };
   }
 
+  // A picture that has its paragraph to itself is a block, like one without a
+  // link or <span> around it.
+  function lonePictureNodes(runs, style) {
+    const shown = runs.filter((run) => run.inlineImage || run.text.trim());
+    if (shown.length !== 1 || !shown[0].large) return null;
+    const { shotId, href, anchor } = shown[0];
+    const picture = document.querySelector(`[data-h2d-id="${shotId}"]`);
+    // text-align moves a picture in a line, but not one with display: block
+    const align = startsLine(picture) ? undefined : style.align;
+    return processElement(picture, 1).map((node) => ({
+      ...node,
+      align: align === 'center' || align === 'right' ? align : node.align,
+      ...(href ? { href } : {}),
+      ...(anchor ? { anchor } : {}),
+    }));
+  }
+
   function makeParaNodes(runs, style) {
+    const picture = lonePictureNodes(runs, style);
+    if (picture) return picture;
     if (style.align !== 'justify' || !runs.some((run) => (run.text || '').includes('\n'))) {
       return [makePara(runs, style)];
     }
@@ -282,6 +301,31 @@
     return out;
   }
 
+  // A float gives its container no height. A container that holds nothing else
+  // (columns without a clearfix, a paragraph with a floated logo) would count
+  // as invisible and be skipped with all of its text. Give it the height that
+  // its floats take up, as a clearfix does.
+  function makeRoomForFloats() {
+    const floats = new Map();
+    for (const el of document.body.querySelectorAll('*')) {
+      if (cs(el).cssFloat === 'none' || !isVisible(el)) continue;
+      let box = el.parentElement;
+      while (box !== document.body && ['inline', 'contents'].includes(cs(box).display)) {
+        box = box.parentElement;
+      }
+      const { width, height } = box.getBoundingClientRect();
+      // what overflow: hidden cuts off stays hidden, like a closed accordion
+      if (width <= 1 || height > 1 || cs(box).overflow !== 'visible') continue;
+      floats.set(box, [...(floats.get(box) ?? []), el]);
+    }
+    // measured one box at a time: room made for one moves the floats of the next
+    for (const [box, els] of floats) {
+      const bottom = Math.max(...els.map((el) => el.getBoundingClientRect().bottom));
+      box.style.minHeight = `${Math.ceil(bottom - box.getBoundingClientRect().top)}px`;
+    }
+  }
+
+  makeRoomForFloats();
   return globalThis.__html2docxPages.build({
     cs,
     docRTL: DOC_RTL,

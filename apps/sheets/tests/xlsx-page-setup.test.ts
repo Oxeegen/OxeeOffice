@@ -6,6 +6,12 @@ import {
   buildHeaderFooterXml,
   PageSetupError,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-page-setup'
+import {
+  createEditJournal,
+  recordPageSetup,
+  recordStructuralOp,
+  toSavePageSetupStates,
+} from '../src/renderer/edit-journal'
 
 const BARE = '<worksheet><sheetData/></worksheet>'
 const WITH_VIEW =
@@ -46,6 +52,38 @@ describe('applyPageSetupState', () => {
     expect(xml).toContain(
       '<pageMargins left="0.25" right="0.25" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>',
     )
+  })
+
+  it('writes custom margins and header/footer distances', () => {
+    const margins = { left: 0.5, right: 0.6, top: 1.25, bottom: 1.5, header: 0.2, footer: 0.4 }
+    expect(applyPageSetupState(BARE, { sheetName: 'S', margins })).toContain(
+      '<pageMargins left="0.5" right="0.6" top="1.25" bottom="1.5" header="0.2" footer="0.4"/>',
+    )
+  })
+
+  it('replaces the six values of an existing pageMargins in place', () => {
+    const xml =
+      '<worksheet><sheetData/>' +
+      '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' +
+      '<pageSetup orientation="landscape"/></worksheet>'
+    const patched = applyPageSetupState(xml, {
+      sheetName: 'S',
+      margins: { left: 0, right: 3, top: 0.7875, bottom: 1, header: 0.5, footer: 0.25 },
+    })
+    expect(patched).toContain(
+      '<pageMargins left="0" right="3" top="0.7875" bottom="1" header="0.5" footer="0.25"/>',
+    )
+    expect(patched.match(/<pageMargins\b/g)).toHaveLength(1)
+    expect(patched).toContain('<pageSetup orientation="landscape"/>')
+  })
+
+  it('refuses a margin outside 0-3in instead of writing it', () => {
+    const base = { left: 1, right: 1, top: 1, bottom: 1, header: 0.5, footer: 0.5 }
+    for (const bad of [-0.1, 3.5, Number.NaN]) {
+      expect(() =>
+        applyPageSetupState(BARE, { sheetName: 'S', margins: { ...base, footer: bad } }),
+      ).toThrow(PageSetupError)
+    }
   })
 
   it('orders printOptions before an existing pageMargins', () => {
@@ -301,6 +339,23 @@ const WORKBOOK =
   '</sheets></workbook>'
 
 describe('applyPrintAreas', () => {
+  it('writes the shifted session range and preserves the print area on another sheet', () => {
+    const workbook = applyPrintAreas(WORKBOOK, [{ sheetName: 'P&L', printArea: 'A1:F4' }])
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'Sheet1', { printArea: 'A1:F4', printTitles: '1:1' })
+    recordStructuralOp(journal, 'Sheet1', { kind: 'insert-cols', index: 0, count: 1 })
+    const saved = applyPrintAreas(
+      workbook,
+      toSavePageSetupStates(journal).map(({ sheetId, ...state }) => ({
+        sheetName: sheetId,
+        ...state,
+      })),
+    )
+    expect(saved).toContain("'Sheet1'!$B$1:$G$4")
+    expect(saved).toContain("'Sheet1'!$1:$1")
+    expect(saved).toContain("'P&amp;L'!$A$1:$F$4")
+  })
+
   it('creates the sheet-scoped _xlnm.Print_Area with absolute references', () => {
     const xml = applyPrintAreas(WORKBOOK, [{ sheetName: 'Sheet1', printArea: 'A1:C10' }])
     expect(xml).toContain(

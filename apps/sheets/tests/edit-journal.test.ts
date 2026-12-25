@@ -45,6 +45,7 @@ import {
   toSaveStructuralOps,
   recordCellImageAdd,
 } from '../src/renderer/edit-journal'
+import { workbookPageSetupStateSchema } from '../src/shared/desktop-api'
 
 describe('bulk constant-fill journal', () => {
   it('stores a whole-column fill as one save entry', () => {
@@ -1365,6 +1366,72 @@ describe('workbook protection / theme / protected-range journaling', () => {
     expect(journalSize(journal)).toBe(2)
     recordSheetRemove(journal, 'sheet-2')
     expect(journalSize(journal)).toBe(2) // sheet-2's dirt swaps for the removal op
+  })
+})
+
+describe('custom page margins in the journal', () => {
+  const custom = { left: 0.5, right: 0.6, top: 1.25, bottom: 1.5, header: 0.2, footer: 0.4 }
+
+  it('hands the six values to the save untouched', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { orientation: 'landscape' })
+    recordPageSetup(journal, 'sheet-1', { margins: custom })
+    expect(toSavePageSetupStates(journal)).toEqual([
+      { sheetId: 'sheet-1', orientation: 'landscape', margins: custom },
+    ])
+    expect(workbookPageSetupStateSchema.safeParse(toSavePageSetupStates(journal)[0]).success).toBe(
+      true,
+    )
+  })
+
+  it('keeps whichever of preset and custom was set last', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { margins: custom })
+    recordPageSetup(journal, 'sheet-1', { margins: 'wide' })
+    expect(journal.pageSetup.get('sheet-1')?.margins).toBe('wide')
+    recordPageSetup(journal, 'sheet-1', { margins: custom })
+    expect(journal.pageSetup.get('sheet-1')?.margins).toEqual(custom)
+  })
+
+  it('is refused by the save wire when an edge is missing or out of range', () => {
+    const { footer: _footer, ...short } = custom
+    expect(workbookPageSetupStateSchema.safeParse({ sheetId: 's', margins: short }).success).toBe(
+      false,
+    )
+    expect(
+      workbookPageSetupStateSchema.safeParse({ sheetId: 's', margins: { ...custom, top: 3.2 } })
+        .success,
+    ).toBe(false)
+  })
+})
+
+describe('recordStructuralOp print ranges', () => {
+  it('moves a newly set print area with the table, including its last column, and back on undo', () => {
+    const journal = createEditJournal()
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 0, count: 3 })
+    recordPageSetup(journal, 'sheet-1', { printArea: 'A1:F4', colBreaks: [3] })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-cols', index: 0, count: 1 })
+    expect(toSavePageSetupStates(journal)).toEqual([
+      { sheetId: 'sheet-1', printArea: 'B1:G4', colBreaks: [4] },
+    ])
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-cols', index: 0, count: 1 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A1:F4', colBreaks: [3] })
+  })
+
+  it('keeps repeated headers aligned and clears ranges when all their rows are removed', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { printArea: 'A2:F6', printTitles: '2:3' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 1, count: 2 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: 'A4:F8', printTitles: '4:5' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-rows', index: 3, count: 5 })
+    expect(journal.pageSetup.get('sheet-1')).toEqual({ printArea: null, printTitles: null })
+  })
+
+  it('drops over-limit title rows without enumerating an entire sheet', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { printTitles: '1:1048576' })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'remove-rows', index: 0, count: 1 })
+    expect(journal.pageSetup.get('sheet-1')?.printTitles).toBeNull()
   })
 })
 

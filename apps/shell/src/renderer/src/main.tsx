@@ -14,9 +14,10 @@ import './home.css'
 import './tabbar.css'
 // OxeeOffice brand hook — must stay after upstream's stylesheets (brand/README.md)
 import '../../../../../brand/theme/shell.css'
-import { installScreenTips } from '@genoffice/ui'
+import { installDialogDrag, installScreenTips } from '@genoffice/ui'
 
 installScreenTips()
+installDialogDrag()
 
 // macOS shell window is created with vibrancy; a transparent body lets the
 // editor views' translucent regions (e.g. slides thumbnail pane) show it

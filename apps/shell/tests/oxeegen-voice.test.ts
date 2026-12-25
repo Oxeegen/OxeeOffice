@@ -5,6 +5,7 @@ import { oxeegenVoiceDesc } from '../src/renderer/src/voice/i18n/oxeegen-voice-u
 import { voiceUiStrings } from '../src/renderer/src/voice/i18n/strings-voice-ui'
 import {
   oxeegenCanSpeak,
+  oxeegenOneWord,
   oxeegenSpeechSettings,
   oxeegenVoiceProviders,
   replyLang,
@@ -110,6 +111,17 @@ describe('voice control on Oxeegen', () => {
       expect(cleanTranscript(noise)).toBe('')
     expect(cleanTranscript('Undo that.')).toBe('Undo that.')
     expect(cleanTranscript('Stop.')).toBe('Stop.')
+  })
+
+  it('answers the stop check without reasoning, on Oxeegen only', () => {
+    const picked = { provider: 'oxeegen', config: { model: 'Oxee-pro', apiKey: 'test-key' } }
+    expect(oxeegenOneWord(picked)).toEqual({
+      provider: 'oxeegen',
+      config: { model: 'Oxee-pro', apiKey: 'test-key', oxeegenNoThinking: true },
+    })
+    expect(picked.config).not.toHaveProperty('oxeegenNoThinking')
+    const other = { provider: 'anthropic', config: { model: 'claude-sonnet-5-6' } }
+    expect(oxeegenOneWord(other)).toBe(other)
   })
 
   it('asks for a key, not for a Genspark sign-in', () => {

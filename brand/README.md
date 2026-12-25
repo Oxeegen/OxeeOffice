@@ -167,6 +167,7 @@ that:
 | Speech recognition | `voxee-stt`, `/audio/transcriptions`, 0.2-0.4 s a command |
 | Spoken replies | `voxee-tts-mini`, `/audio/speech`, about 0.7 s; voice picked by the reply's language |
 | Commands | the model in the picker, at its reasoning level |
+| Stop check (0.15.549) | the model in the picker, reasoning off: one word, wanted within 3 s (`oxeegenOneWord`) |
 
 - A block on Oxeegen is turned into a custom endpoint **for the request only**, so
   upstream's custom path does the work and the key is never copied to `voice-models.json`.
@@ -282,6 +283,17 @@ once it is signed. rpm installs update through the package manager.
 The first build on upstream `vX.Y.Z` is OxeeOffice `X.Y.Z`. An Oxeegen-only fix bumps
 the patch (`0.10.489`) so installed apps receive it. On the next upstream release, take
 its number if it is higher. Auto-update only installs a strictly higher version.
+
+### The Windows installer test
+
+Since 0.15.549 a silent update installs into `<folder>.update` and swaps it in with two
+renames (`apps/shell/build/installer.nsh`). Unit tests only read that script, and a broken
+updater cannot be repaired by another update, so the release workflow's Windows job runs
+`brand/scripts/test-installer.ps1`: it installs the published release, updates it the way
+the app does (`--updated /S`), checks the version, leftovers, shortcuts, registry entries
+and file types, starts the app and uninstalls. It refuses to run outside GitHub Actions,
+because it replaces the installed OxeeOffice. To try a merge before tagging it, push it to
+a temporary branch and start the workflow there with `publish` unchecked.
 
 ## Taking a new upstream release
 

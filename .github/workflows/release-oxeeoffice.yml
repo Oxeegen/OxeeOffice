@@ -267,6 +267,15 @@ jobs:
             node brand/scripts/smoke-launch.mjs "release-out/${{ matrix.unpacked }}"
           fi
 
+      # A broken updater cannot be repaired by another update: install the published
+      # release, update it the way the app does, check what is left, uninstall.
+      - name: Install, update and uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./brand/scripts/test-installer.ps1 -Setup "release-out/OxeeOffice-$env:VERSION-setup.exe" -Version $env:VERSION
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: oxeeoffice-${{ matrix.platform }}
