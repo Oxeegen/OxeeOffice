@@ -2,7 +2,7 @@
 
 ## Ouvrir les paramètres
 
-Le bouton **Paramètres** en bas à gauche de l’accueil ouvre le panneau des paramètres. Il comporte six sections : Modèle IA, Médias IA et recherche, Général, Voix, Intégrations et À propos.
+Le bouton **Paramètres** en bas à gauche de l’accueil ouvre le panneau des paramètres. Il comporte sept sections : Modèle IA, Médias IA et recherche, Général, Voix, Intégrations, Compétences et À propos.
 
 ![Paramètres ▸ Général, où se trouvent la langue, le thème et l’enregistrement automatique](img/settings-general.png)
 
@@ -22,6 +22,7 @@ Clair / Sombre / Suivre le système. Suivre le système suit l’apparence de l�
 OxeeOffice n’envoie aucune statistique d’utilisation : Général n’a donc pas d’interrupteur pour cela.
 
 - **Position de la barre latérale IA** (à gauche ou à droite), **Taille du texte du panneau IA** et **Correction orthographique dans le chat IA**.
+- **Afficher le panneau IA** — désactivé, les éditeurs masquent le panneau et son bouton ; une action IA du ruban ou d’un menu l’ouvre encore.
 - **Ouvrir le panneau IA dans les nouveaux documents** — désactivé, un nouveau document démarre avec le panneau replié, à un clic de là.
 - **Enregistrer automatiquement tous les documents** active l'enregistrement automatique par défaut dans tous les éditeurs ; vous pouvez toujours le désactiver pour une fenêtre.
 - **Emplacement d'enregistrement** avec un bouton **Modifier** et **Application par défaut pour les documents Office** pour attribuer .docx / .xlsx / .pptx à OxeeOffice.

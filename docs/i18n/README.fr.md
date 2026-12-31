@@ -329,7 +329,7 @@ Décrivez un système, un processus ou une équipe et l’IA le dessine sur le t
 forme d’objets que vous pouvez déplacer et restyler : logigrammes, couloirs,
 organigrammes, cartes mentales, architectures en couches et diagrammes de séquence.
 Demandez encore et elle recolore, déplace, relie ou annote ce qui s’y trouve déjà ; la
-réponse liste les changements, et rien ne bouge tant que vous ne les appliquez pas. Les
+réponse liste ce qu’elle a changé, et **Restaurer** revient en arrière. Les
 dessins Visio `.vsdx` s’ouvrent en objets modifiables, les fichiers Mermaid, draw.io et
 Excalidraw s’importent, et un tableau s’exporte en PNG, SVG, PDF ou Visio — ou part
 directement dans une page Docs ou une diapositive Slides.
@@ -342,7 +342,7 @@ directement dans une page Docs ou une diapositive Slides.
 <td width="50%"><img src="../assets/readme/whiteboard-into-slides.webp" alt="Slides : une nouvelle présentation avec l’image du diagramme du tableau sur la première diapositive"></td>
 </tr>
 <tr>
-<td><b>Modifier en demandant</b> — « Passe en orange tout ce qui se trouve sur le chemin de paiement et ajoute un pense-bête à côté du diagramme. » La réponse liste ce qui va changer (<i>Edit 4 · Add 1</i>) et rien ne bouge tant que vous n’appliquez pas.</td>
+<td><b>Modifier en demandant</b> — « Passe en orange tout ce qui se trouve sur le chemin de paiement et ajoute un pense-bête à côté du diagramme. » La réponse liste ce qui a changé (<i>Edit 4 · Add 1</i>), et <b>Restaurer</b> revient en arrière.</td>
 <td><b>Du tableau à la présentation</b> — Export board → Insert into Slides place une image du tableau sur une diapositive. Le même panneau exporte en PNG, SVG, PDF et Visio <code>.vsdx</code>.</td>
 </tr>
 </table>

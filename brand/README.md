@@ -199,6 +199,10 @@ with `voxee-tts-mini` and the AI Model key; the ipc files and `slides narrate` c
 
 - Voices were checked by transcribing them back: good in English, French, Spanish, Italian,
   Portuguese and Hindi. Another language is refused with a message that says so.
+- In French the service reads its phonemizer's language marks aloud: "le design" is heard as
+  "le in-design freu", "d'aujourd'hui" and "e-bike" likewise (2026-12-31). Italian, Spanish and
+  Portuguese are clean. The cure is on the server (espeak's `(en)…(fr)` flags removed before
+  synthesis), not here.
 - The service answers 503 after about 14 quick requests and recovers by itself, so a busy
   answer is retried after 1, 2, 4 and 8 seconds.
 - Upstream's scripts start sentences with tone marks (`[happy] `) for its own voice model;

@@ -42,6 +42,10 @@ for (const [name, args] of Object.entries(GENERATORS)) {
   if (name === 'gen-help-screenshots') {
     if (!patched.includes('onboardingSeen: true,')) throw new Error(`${name}.ts: settings seed moved; update make-help-figures.mjs`)
     patched = patched.replace('onboardingSeen: true,', "onboardingSeen: true, authorName: 'Alex Martin',")
+    // the settings dialog loads on first open (0.15.1296): wait for it, the generator does not
+    const nav = "const nav = page.locator('.set-nav-item')"
+    if (!patched.includes(nav)) throw new Error(`${name}.ts: settings navigation moved; update make-help-figures.mjs`)
+    patched = patched.replace(nav, `${nav}\n      await nav.first().waitFor({ timeout: 15000 })`)
   }
   const tmp = join(ROOT, 'tools', `.oxee-${name}.ts`)
   writeFileSync(tmp, patched)

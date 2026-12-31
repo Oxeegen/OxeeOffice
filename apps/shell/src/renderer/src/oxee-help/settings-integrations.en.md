@@ -2,7 +2,7 @@
 
 ## Opening settings
 
-The **Settings** button at the bottom left of Home opens the settings panel. It has six sections: AI Model, AI Media & Search, General, Voice, Integrations and About.
+The **Settings** button at the bottom left of Home opens the settings panel. It has seven sections: AI Model, AI Media & Search, General, Voice, Integrations, Skills and About.
 
 ![Settings ▸ General, where language, theme and AutoSave live](img/settings-general.png)
 
@@ -22,6 +22,7 @@ Light / Dark / System. System follows the OS appearance, and the editors re-skin
 OxeeOffice sends no usage statistics, so General has no switch for them.
 
 - **AI sidebar position** (left or right), **AI panel text size**, and **Spell check in AI chat**.
+- **Show the AI sidebar** — off, the editors hide the panel and its button; an AI action in the ribbon or a menu still opens it.
 - **Open the AI panel in new documents** — off, a new document starts with the panel collapsed and one click away.
 - **Auto-save all documents** turns AutoSave on by default in every editor; you can still switch it off for one window.
 - **Save Location** with a **Change** button, and **Default app for Office documents** to claim .docx / .xlsx / .pptx for OxeeOffice.

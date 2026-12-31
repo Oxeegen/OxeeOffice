@@ -311,8 +311,8 @@ while you watch.
 Describe a system, a process or a team and the AI draws it on the board as objects
 you can move and restyle: flowcharts, swimlanes, org charts, mind maps, layered
 architecture and sequence diagrams. Ask again and it recolors, moves, connects or
-annotates what is already there; the reply lists the changes, and nothing moves until
-you apply them. Visio `.vsdx` drawings open as editable objects, Mermaid, draw.io and
+annotates what is already there; the reply lists what it changed, and **Revert changes**
+takes it back. Visio `.vsdx` drawings open as editable objects, Mermaid, draw.io and
 Excalidraw files import, and a board exports to PNG, SVG, PDF or Visio — or goes
 straight onto a Docs page or a Slides slide.
 
@@ -324,7 +324,7 @@ straight onto a Docs page or a Slides slide.
 <td width="50%"><img src="docs/assets/readme/whiteboard-into-slides.webp" alt="Slides: a new presentation whose first slide holds the picture of the whiteboard architecture diagram, selected, with the whiteboard still open in the tab next to it"></td>
 </tr>
 <tr>
-<td><b>Edit by asking</b> — “Make everything on the payment path orange, and add a sticky note beside the diagram.” The reply lists what will change (<i>Edit 4 · Add 1</i>) and nothing moves until you apply it.</td>
+<td><b>Edit by asking</b> — “Make everything on the payment path orange, and add a sticky note beside the diagram.” The reply lists what changed (<i>Edit 4 · Add 1</i>), and <b>Revert changes</b> takes it back.</td>
 <td><b>From the board into a deck</b> — Export board → Insert into Slides puts a picture of the board on a slide. The same panel exports PNG, SVG, PDF and Visio <code>.vsdx</code>.</td>
 </tr>
 </table>

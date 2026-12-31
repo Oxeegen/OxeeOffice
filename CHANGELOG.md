@@ -5,6 +5,66 @@ What changed in each OxeeOffice release. Installers are on the
 
 ---
 
+## OxeeOffice 0.15.1296 — 2026-12-31
+
+Windows x64, Linux x64, macOS (Apple silicon)
+
+### Slides that present themselves
+
+- **Narrated video.** The new **Video** tab writes a script for each slide, from its text
+  and your speaker notes, and has it voiced sentence by sentence. Each part of the slide
+  appears or is pointed at when its sentence comes. Change a sentence, or have the AI
+  rewrite a slide, and only what changed is voiced again. The video is exported with
+  subtitles and background music if you want them, and the script stays in the `.pptx`.
+- **Short film.** The same deck recomposed into 20 to 40 seconds of motion with a voice
+  and a soundtrack, vertical or horizontal. Its lines can be edited beside the player.
+- **Voices by Oxeegen**, with the key you already set: 16 voices in English, French,
+  Spanish, Italian, Portuguese and Hindi. A script in another language can be written, not
+  voiced. Recording a voice of your own is not available.
+- From a terminal or an agent: `genoffice slides narrate deck.pptx`.
+
+### Voice control
+
+- It has its own page, **Settings › Voice**, and is still off by default.
+- **Fixed:** the end of a long spoken reply could come out as scrambled words. Its parts
+  are now voiced one after the other.
+
+### In the editors
+
+- **Whiteboard:** boards have pages. Mind maps are typed with Enter and Tab, shown as an
+  outline, laid out as a timeline, fishbone, org chart or tree, and coloured by theme;
+  topics collapse. XMind, FreeMind and OPML files open, and mind maps export to XMind. A
+  table turns into a diagram and back. 21 more shapes, templates, any installed font, lines
+  that go round objects, and fuller Visio, draw.io and Mermaid import. What you ask the AI for
+  is drawn at once, and **Revert changes** takes it back.
+- **Docs:** Format Picture, Text Effects and Styles panes; an inline picture behaves as a
+  character of its paragraph; Left, Right and More Columns; right-click on a Quick Style;
+  footnotes stay on their page and are laid out as in Word. Editing a header or footer no
+  longer duplicates its text boxes, page numbers or pictures, and saving never goes over
+  another document opened in the meantime.
+- **Sheets:** `.xls` files that have a password open; Center Across Selection; embedded
+  objects open with a double-click; pasted pictures are saved; a save keeps formats and the
+  active cell; large sheets load and scroll faster. Many functions now agree with Excel,
+  among them bond prices, IRR, GROUPBY, PIVOTBY, YEARFRAC, TODAY and NOW.
+- **Slides:** redo brings back typing undone in a text box; Up and Down keep the caret's
+  column; exported PDFs carry their fonts.
+- **Markdown:** soft wrap in the source view; pictures in lists and tables reach the Word
+  export.
+- **PDF:** silent printing stays inside the printable area.
+
+### App
+
+- A refused save says what to do and goes on to **Save As**.
+- The tab strip narrows to fit many tabs, and dialogs share one style.
+- Settings: a **reply style** for the AI, an eye button that shows a stored API key, and
+  **Gen Search (local)** for a web search index you host.
+- Pictures can be pasted to the AI in Whiteboard, Markdown and PDF. Knowledge-base
+  conversations can be exported.
+- XMind, FreeMind and OPML files are offered under **Open with** in Windows and stay with
+  the application they had.
+
+---
+
 ## OxeeOffice 0.15.549 — 2026-12-25
 
 Windows x64, Linux x64, macOS (Apple silicon)
