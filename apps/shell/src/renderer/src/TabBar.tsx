@@ -28,6 +28,7 @@ import {
 } from '../../shared/tab-strip-layout'
 import { notifyFilesChanged } from './file-events'
 import { useI18n } from './locale'
+import { OxeeThemeButton } from './oxee-theme-button' // OxeeOffice brand hook
 
 declare global {
   interface Window {
@@ -1138,6 +1139,7 @@ export function TabBar() {
         {/* some tabs are only in this list: say how many tabs there are in all */}
         {collapsedCount > 0 && <span className="tab-overflow-count">{openCount}</span>}
       </button>
+      <OxeeThemeButton /> {/* OxeeOffice brand hook: light / dark, beside the window buttons */}
       <div className="tab-bar-caption-spacer" />
     </div>
   )

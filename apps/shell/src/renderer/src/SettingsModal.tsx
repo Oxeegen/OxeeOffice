@@ -12,7 +12,12 @@ import {
   clampAiCustomFontSize,
 } from '@genoffice/ui'
 import type { AiFontSize, AiPanelPrefs, AiPanelSide, AiReplyStyle } from '@genoffice/ui'
-import { getProviderAdapter, liveModelList, thinkingShapeFor } from '@genoffice/ai-provider/browser'
+import {
+  getProviderAdapter,
+  liveModelList,
+  oxeegenMediaOf, // OxeeOffice brand hook
+  thinkingShapeFor,
+} from '@genoffice/ai-provider/browser'
 import type {
   DecisionEndpoint,
   DefaultAppStatus,
@@ -1452,7 +1457,11 @@ function AiMediaPane({
       let pending = vendorChecks.get(id)
       if (!pending) {
         pending =
-          window.aiOffice.testAiMediaSettings?.({ provider: id, config: mediaConfigOf(id) }) ??
+          // OxeeOffice brand hook: a blank Oxeegen key is tested as the chat key it stands for
+          window.aiOffice.testAiMediaSettings?.({
+            provider: id,
+            config: oxeegenMediaOf({ ...settings, media })?.providers[id] ?? mediaConfigOf(id),
+          }) ??
           Promise.resolve(fallback)
         vendorChecks.set(id, pending)
       }

@@ -67,6 +67,7 @@ export {
   oxeegenDeckPageConcurrency,
   oxeegenDeckPageReferences,
   oxeegenLayerEnabled,
+  oxeegenMediaOf,
   oxeegenRoleSettings,
 } from './oxeegen'
 export {

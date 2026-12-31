@@ -23,6 +23,15 @@ Windows x64, Linux x64, macOS (Apple silicon)
   voiced. Recording a voice of your own is not available.
 - From a terminal or an agent: `genoffice slides narrate deck.pptx`.
 
+### Pictures by Oxeegen
+
+- **Oxee-image**, Oxeegen's own image model, now makes and edits the pictures, in about three
+  seconds each and in the exact shape asked for. It uses the Oxeegen key you already set.
+- If your pictures were still on the previous default, OpenAI Flare, they move to Oxee-image.
+  OpenAI and the other image providers stay available under **Settings › AI Media & Search**.
+- Transparent backgrounds are not available with Oxee-image yet. For a cut-out logo or icon,
+  pick an OpenAI image model.
+
 ### Voice control
 
 - It has its own page, **Settings › Voice**, and is still off by default.
@@ -54,6 +63,7 @@ Windows x64, Linux x64, macOS (Apple silicon)
 
 ### App
 
+- **Light and dark** switch from a button in the top bar, beside the window buttons.
 - A refused save says what to do and goes on to **Save As**.
 - The tab strip narrows to fit many tabs, and dialogs share one style.
 - Settings: a **reply style** for the AI, an eye button that shows a stored API key, and

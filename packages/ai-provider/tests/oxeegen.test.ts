@@ -279,14 +279,14 @@ describe('defaults for a fresh install', () => {
     expect(s.providers.oxeegen).toEqual({ apiKey: '', model: 'Oxee-max', baseUrl: US })
   })
 
-  it('sends images to OpenAI and analysis to Oxeegen, endpoint pre-filled', () => {
+  it('sends images and analysis to Oxeegen, endpoint pre-filled', () => {
     const media = api.defaultAiSettings().media!
-    expect(media.imageProvider).toBe('openai')
+    expect(media.imageProvider).toBe('oxeegen')
     expect(media.analysisProvider).toBe('oxeegen')
     expect(media.videoAnalysisProvider).toBe('oxeegen')
     expect(media.providers.oxeegen).toEqual({
       apiKey: '',
-      imageModel: '',
+      imageModel: 'Oxee-image',
       analysisModel: 'Oxee-pro',
       baseUrl: US,
     })
@@ -307,14 +307,15 @@ describe('defaults for a fresh install', () => {
 })
 
 describe('catalogues', () => {
-  it('media: Oxeegen replaces the sign-in entry, for analysis and video but not images', () => {
+  it('media: Oxeegen replaces the sign-in entry, for images, analysis and video', () => {
     const ids = api.AI_MEDIA_PROVIDERS.map((m) => m.id)
     expect(ids[0]).toBe('oxeegen')
     expect(ids).not.toContain('genspark')
     const oxee = api.getMediaProviderMeta('oxeegen')!
     expect(api.providerHasCapability(oxee, 'analysis')).toBe(true)
     expect(api.providerHasCapability(oxee, 'video')).toBe(true)
-    expect(api.providerHasCapability(oxee, 'image')).toBe(false)
+    expect(api.providerHasCapability(oxee, 'image')).toBe(true)
+    expect(oxee.imageModels).toEqual(['Oxee-image'])
     expect(oxee.analysisModels).toEqual(['Oxee-max', 'Oxee-pro', 'Oxee-flash', 'Oxee-instant'])
   })
 
@@ -360,20 +361,20 @@ describe('upgrading from OxeeOffice 0.9.431', () => {
     })
   })
 
-  it('keeps media choices and keys, and fills the blank Oxeegen endpoint', () => {
+  it('keeps the media keys, fills the blank Oxeegen endpoint, and moves the old image default to Oxee-image', () => {
     const s = api.resolveAiSettings(legacy as never, api.defaultAiSettings())
-    expect(s.media?.imageProvider).toBe('openai')
+    expect(s.media?.imageProvider).toBe('oxeegen')
     expect(s.media?.analysisProvider).toBe('oxeegen')
     expect(s.media?.providers.oxeegen).toEqual({
       apiKey: 'oxee-key',
-      imageModel: '',
+      imageModel: 'Oxee-image',
       analysisModel: 'Oxee-flash',
       baseUrl: US,
     })
     expect(s.media?.providers.openai?.apiKey).toBe('sk-openai')
     expect(api.activeMediaProvider(s, 'analysis')).toBe('oxeegen')
     expect(api.activeMediaProvider(s, 'video')).toBe('oxeegen')
-    expect(api.activeMediaProvider(s, 'image')).toBe('openai')
+    expect(api.activeMediaProvider(s, 'image')).toBe('oxeegen')
   })
 
   it('keeps the Brave key on the Oxeegen search entry', () => {
@@ -383,7 +384,7 @@ describe('upgrading from OxeeOffice 0.9.431', () => {
     expect(api.activeSearchProvider(s)).toBe('oxeegen')
   })
 
-  it('moves Genspark sign-in selections to Oxeegen and OpenAI', () => {
+  it('moves Genspark sign-in selections to Oxeegen', () => {
     const s = api.resolveAiSettings(
       {
         provider: 'genspark',
@@ -394,7 +395,7 @@ describe('upgrading from OxeeOffice 0.9.431', () => {
       api.defaultAiSettings(),
     )
     expect(s.provider).toBe('oxeegen')
-    expect(s.media?.imageProvider).toBe('openai')
+    expect(s.media?.imageProvider).toBe('oxeegen')
     expect(s.media?.analysisProvider).toBe('oxeegen')
     expect(s.media?.videoAnalysisProvider).toBe('oxeegen')
     expect(s.search?.provider).toBe('oxeegen')
@@ -412,6 +413,84 @@ describe('upgrading from OxeeOffice 0.9.431', () => {
       api.defaultAiSettings(),
     )
     expect(s.providers.oxeegen).toEqual({ apiKey: 'new', model: 'Oxee-flash', baseUrl: EU })
+  })
+})
+
+describe('images on Oxee-image', () => {
+  type Stored = Record<string, unknown>
+  const chat = { oxeegen: { apiKey: 'chat-key', model: 'Oxee-max', baseUrl: EU } }
+  const read = (media: Stored | undefined, providers: Stored = chat) =>
+    api.resolveAiSettings(
+      { provider: 'oxeegen', providers, ...(media ? { media } : {}) } as never,
+      api.defaultAiSettings(),
+    )
+  const openai = (imageModel: string) => ({ apiKey: 'sk', imageModel, analysisModel: '' })
+  const oxee = (imageModel: string, apiKey = 'media-key') => ({ apiKey, imageModel, analysisModel: 'Oxee-pro', baseUrl: US })
+
+  it('needs no second key: a blank one runs on the key and region from AI Model', () => {
+    for (const s of [read(undefined), read({ imageProvider: 'oxeegen', providers: { oxeegen: oxee('Oxee-image', ' ') } })]) {
+      expect(api.imageGenerationAvailable(s, false)).toBe(true)
+      expect(api.activeMediaConfig(s, 'image')).toEqual({
+        provider: 'oxeegen',
+        config: { apiKey: 'chat-key', imageModel: 'Oxee-image', analysisModel: 'Oxee-pro', baseUrl: EU },
+      })
+      expect(api.mediaAnalysisAvailable(s, false)).toBe(true)
+      // the stored entry itself stays blank, so a new chat key is picked up
+      expect(s.media!.providers.oxeegen!.apiKey).toBe('')
+    }
+  })
+
+  it('keeps a key and region of its own, and stays off without any key', () => {
+    const own = read({ imageProvider: 'oxeegen', providers: { oxeegen: oxee('Oxee-image') } })
+    expect(api.activeMediaConfig(own, 'image')?.config).toMatchObject({ apiKey: 'media-key', baseUrl: US })
+    expect(api.imageGenerationAvailable(read(undefined, {}), false)).toBe(false)
+  })
+
+  it('moves the old default over once, and leaves a deliberate choice alone', () => {
+    const picked = (model: string, entry: Stored | undefined, providers?: Stored) =>
+      read({ imageProvider: 'openai', providers: { openai: openai(model), ...(entry ? { oxeegen: entry } : {}) } }, providers).media!.imageProvider
+    // written before Oxee-image existed, still on the default of the time
+    expect(picked('gpt-image-2.5-flare', oxee(''))).toBe('oxeegen')
+    expect(picked('gpt-image-2', undefined)).toBe('oxeegen')
+    // another OpenAI model was picked, or there is no Oxeegen key to move to
+    expect(picked('gpt-image-2.6-sunburst', oxee(''))).toBe('openai')
+    expect(picked('gpt-image-2.5-flare', oxee('', ''), {})).toBe('openai')
+    // saved by this version: OpenAI was picked on purpose
+    expect(picked('gpt-image-2.5-flare', oxee('Oxee-image'))).toBe('openai')
+    expect(read({ imageProvider: 'gemini', providers: { oxeegen: oxee('') } }).media!.imageProvider).toBe('gemini')
+  })
+
+  it('asks for the exact shape as JPEG, and lets an edit keep its proportions', async () => {
+    const calls: { url: string; init: RequestInit }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url: String(url), init })
+        return new Response(JSON.stringify({ data: [{ b64_json: '/9j/4AAQSkZJRg==' }] }), { status: 200 })
+      }),
+    )
+    const png = { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]), mime: 'image/png' }
+    try {
+      const make = (input: Parameters<typeof api.generateImageWithProvider>[2]) =>
+        api.generateImageWithProvider('oxeegen', oxee('Oxee-image'), input)
+      const made = await make({ prompt: 'lake', aspectRatio: '16:9' })
+      expect(made.mime).toBe('image/jpeg')
+      await make({ prompt: 'lake' })
+      await make({ prompt: 'logo', transparent: true })
+      await make({ prompt: 'night', references: [png] })
+      await make({ prompt: 'both', aspectRatio: '4:3', references: [png, png] })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    const body = (i: number) => JSON.parse(String(calls[i]!.init.body))
+    expect(calls[0]!.url).toBe(`${US}/images/generations`)
+    expect(body(0)).toEqual({ model: 'Oxee-image', prompt: 'lake', n: 1, size: '1536x864', output_format: 'jpeg' })
+    expect(body(1).size).toBe('1024x1024')
+    expect(body(2)).toMatchObject({ background: 'transparent', output_format: 'png' })
+    const form = (i: number) => calls[i]!.init.body as FormData
+    expect(calls[3]!.url).toBe(`${US}/images/edits`)
+    expect([form(3).get('model'), form(3).get('size'), form(3).get('output_format')]).toEqual(['Oxee-image', null, 'jpeg'])
+    expect([form(4).get('size'), form(4).getAll('image[]').length]).toEqual(['1472x1104', 2])
   })
 })
 

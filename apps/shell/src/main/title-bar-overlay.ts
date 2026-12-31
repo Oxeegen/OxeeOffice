@@ -12,7 +12,8 @@ import { tabStripHeight } from '../shared/tab-drag-geometry'
 
 export function tabStripOverlay(dark: boolean, uiScale = 1): TitleBarOverlay {
   const height = tabStripHeight(uiScale)
+  // OxeeOffice brand hook: the strip's present colours (tabbar.css), so no band shows
   return dark
-    ? { color: '#2a2a2a', symbolColor: '#e4e4e4', height }
-    : { color: '#ebebeb', symbolColor: '#454746', height }
+    ? { color: '#1f2020', symbolColor: '#e4e4e4', height }
+    : { color: '#f5f5f5', symbolColor: '#454746', height }
 }

@@ -74,11 +74,13 @@ const HOOKS = [
   },
   {
     file: 'packages/ai-provider/src/media-protocols.ts',
-    why: 'OpenAI gpt-image requests ask for medium quality',
+    why: 'Oxee-image gets its own sizes and JPEG; OpenAI gpt-image requests ask for medium quality',
     must: [
-      "import { oxeegenImageRequestFields } from './oxeegen'",
-      '...oxeegenImageRequestFields(provider, model), // OxeeOffice brand hook',
-      'Object.entries(oxeegenImageRequestFields(provider, model))',
+      "import { oxeegenImageRequestFields, oxeegenImageSize } from './oxeegen'",
+      'const oxee = oxeegenImageSize(provider, input.aspectRatio, refs.length > 0) // OxeeOffice brand hook',
+      'const size = oxee ? oxee.size : style.size(input.aspectRatio)',
+      '...oxeegenImageRequestFields(provider, model, input.transparent), // OxeeOffice brand hook',
+      '    oxeegenImageRequestFields(provider, model, input.transparent),\n  ))\n    form.set(k, v)',
     ],
   },
   {
@@ -168,8 +170,8 @@ const HOOKS = [
   },
   {
     file: 'packages/ai-provider/src/media.ts',
-    why: 'Oxeegen media entry and defaults',
-    must: ['= withOxeegenMedia([', 'return withOxeegenMediaDefaults({'],
+    why: 'Oxeegen media entry and defaults; a blank Oxeegen media key uses the chat key',
+    must: ['= withOxeegenMedia([', 'return withOxeegenMediaDefaults({', 'const media = oxeegenMediaOf(settings)', 'config: oxeegenMediaOf(settings)!.providers[provider]'],
   },
   {
     file: 'packages/ai-provider/src/search-settings.ts',
@@ -210,6 +212,26 @@ const HOOKS = [
     file: 'apps/shell/src/renderer/src/SettingsModal.tsx',
     why: 'no Account page, region buttons, no cloud-tools switch, Brave hint',
     must: ["initialSettingsSection(target?.section ?? 'account')", 'setSection(initialSettingsSection(target.section))', 'visibleSettingsSections(SECTIONS)', 'id="set-ai-region"', 'id={`set-ai-${cap}-region`}', '{!oxeegenLayerEnabled() && (', '? OXEEGEN_SEARCH_HINT', '? OXEEGEN_CHAT_HINT', "{provider !== 'oxeegen' && ("],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/TabBar.tsx',
+    why: 'light / dark button beside the window buttons',
+    must: ["import { OxeeThemeButton } from './oxee-theme-button'", '<OxeeThemeButton />', '<div className="tab-bar-caption-spacer" />'],
+  },
+  {
+    file: 'apps/shell/src/main/title-bar-overlay.ts',
+    why: 'the window buttons sit on the colour of the tab strip (--tabstrip-bg)',
+    must: ["color: '#1f2020'", "color: '#f5f5f5'"],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/tabbar.css',
+    why: 'the light / dark button is styled as a top bar button',
+    must: ['--tabstrip-bg: #f5f5f5;', '--tabstrip-bg: #1f2020;', '.tab-theme-btn {\n  margin', '.tab-theme-btn,\n.tab-app-menu-btn {', '.tab-theme-btn:hover,'],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/SettingsModal.tsx',
+    why: 'the media test uses the chat key when its own is blank',
+    must: ['config: oxeegenMediaOf({ ...settings, media })?.providers[id] ?? mediaConfigOf(id),'],
   },
   {
     file: 'apps/shell/src/renderer/src/Onboarding.tsx',
@@ -490,6 +512,8 @@ const FORK_FILES = [
   'packages/ai-search/src/brave.ts',
   'packages/ai-search/tests/oxeegen-search.test.ts',
   'apps/shell/src/renderer/src/oxeegen-settings.tsx',
+  'apps/shell/src/renderer/src/oxee-theme-button.tsx',
+  'apps/shell/tests/oxee-theme-button.test.ts',
   'packages/ui/src/oxee-mark.tsx',
   'packages/ai-provider/src/oxee-effort.ts',
   'packages/ui/src/oxee-effort-chip.tsx',

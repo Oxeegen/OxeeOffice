@@ -15,7 +15,9 @@ La configuration des modèles a son propre article ; dans **Médias IA et recher
 
 ## Thème
 
-Clair / Sombre / Suivre le système. Suivre le système suit l’apparence de l’OS, et les éditeurs changent de apparence en même temps sans clignotement.
+Clair / Sombre / Suivre le système. Suivre le système suit l’apparence de l’OS, et les éditeurs changent d’apparence en même temps sans clignotement.
+
+Le bouton lune ou soleil, à droite de la barre du haut, passe du mode clair au mode sombre depuis n’importe où. Si vous étiez sur Suivre le système, choisissez-le à nouveau ici pour y revenir.
 
 ## Général
 

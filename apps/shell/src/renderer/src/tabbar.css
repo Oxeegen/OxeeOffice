@@ -409,6 +409,11 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   line-height: 1;
 }
 
+/* OxeeOffice brand hook: light / dark switch, last before the window buttons */
+.tab-theme-btn {
+  margin: 0 8px 0 -4px;
+}
+
 /* divider between the tab strip and the tab-overview button */
 .tab-overflow-btn::before {
   content: '';
@@ -423,6 +428,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 
 .tab-new-btn,
 .tab-overflow-btn,
+.tab-theme-btn,
 .tab-app-menu-btn {
   -webkit-app-region: no-drag;
   position: relative;
@@ -442,6 +448,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 
 .tab-new-btn:hover,
 .tab-overflow-btn:hover,
+.tab-theme-btn:hover,
 .tab-app-menu-btn:hover {
   background: var(--tab-btn-hover);
   color: var(--tabstrip-text-active);

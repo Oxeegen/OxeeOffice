@@ -25,7 +25,7 @@ import {
 } from './media'
 import type { AiMediaProviderConfig, AiMediaProviderId, AiMediaProviderMeta } from './types'
 // OxeeOffice brand hook: OpenAI image quality
-import { oxeegenImageRequestFields } from './oxeegen'
+import { oxeegenImageRequestFields, oxeegenImageSize } from './oxeegen'
 
 export interface MediaBlob {
   bytes: Uint8Array
@@ -309,8 +309,9 @@ async function generateImageOpenAi(
 ): Promise<MediaBlob> {
   const base = openAiBase(provider, config)
   const style = openAiImagesStyle(provider)
-  const size = style.size(input.aspectRatio)
   const refs = input.references ?? []
+  const oxee = oxeegenImageSize(provider, input.aspectRatio, refs.length > 0) // OxeeOffice brand hook
+  const size = oxee ? oxee.size : style.size(input.aspectRatio)
   // `background` exists only on the gpt-image family; dall-e-3 and lookalike vendors 400 on it
   const transparent = input.transparent && /gpt-image/i.test(model)
   if (refs.length && style.edits === 'none') {
@@ -328,7 +329,7 @@ async function generateImageOpenAi(
         n: 1,
         ...(size ? { size } : {}),
         ...(transparent ? { background: 'transparent' } : {}),
-        ...oxeegenImageRequestFields(provider, model), // OxeeOffice brand hook
+        ...oxeegenImageRequestFields(provider, model, input.transparent), // OxeeOffice brand hook
         ...style.bodyExtras,
         ...(refs.length ? { image: refs.map(dataUrl) } : {}),
       }),
@@ -342,7 +343,11 @@ async function generateImageOpenAi(
   form.set('prompt', input.prompt)
   if (size) form.set('size', size)
   if (transparent) form.set('background', 'transparent')
-  for (const [k, v] of Object.entries(oxeegenImageRequestFields(provider, model))) form.set(k, v) // OxeeOffice brand hook
+  // OxeeOffice brand hook
+  for (const [k, v] of Object.entries(
+    oxeegenImageRequestFields(provider, model, input.transparent),
+  ))
+    form.set(k, v)
   refs.forEach((ref, i) => {
     const ext = ref.mime.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png'
     form.append(

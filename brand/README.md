@@ -87,7 +87,7 @@ never runs:
 
 - `oxeegen` is first in all three catalogues; the Genspark entry is removed from
   media/search and hidden from the chat picker (kept so old ids still resolve).
-- Defaults and the unusable-selection fallback are Oxeegen; images default to OpenAI.
+- Defaults and the unusable-selection fallback are Oxeegen, images included.
 - **Stored settings migrate on read** (`migrateToOxeegen`): 0.9.431 kept the Oxeegen
   chat config under `genspark`, so upgrades keep their key, endpoint and model. The
   settings file itself is only rewritten when the user saves.
@@ -96,7 +96,12 @@ never runs:
   switch Genspark cloud tools back on. With it empty, Slides' `generate_deck` takes
   upstream's **local** deck pipeline through the app's own AI (Oxeegen).
 - Search: the Oxeegen entry's key is a **Brave** key (`brave.ts`).
-- Images: OpenAI **gpt-image-2.5-flare** at **medium** quality. It replaces gpt-image-2 in the
+- Images: **Oxee-image** (Fred, 2026-12-31), on the chat endpoint's `/images/generations` and
+  `/images/edits`; own sizes, JPEG (`oxeegenImageSize`, `oxeegenImageRequestFields`). A blank
+  media key runs on the chat key (`oxeegenMediaOf`). Files still on the old default (OpenAI
+  Flare, no Oxeegen image model named) move over once, on read. The server makes no
+  transparent background yet, and `/models` does not list the model.
+- With OpenAI picked: **gpt-image-2.5-flare** at **medium** quality. It replaces gpt-image-2 in the
   OpenAI list and in saved settings; `oxeegenImageRequestFields` adds `quality` to
   generations and edits (hook in `media-protocols.ts`). Measured 9.6 s against 15.3 s.
 - Models: Max (default), Pro, Flash, Instant. All four read images and video; analysis
@@ -243,6 +248,7 @@ comment `OxeeOffice brand hook`.
 | `apps/shell/src/renderer/src/main.tsx` | Imports `brand/theme/shell.css` after upstream's stylesheets. |
 | `apps/shell/src/main/updater.ts` | Manual-download page → our releases; `beta` channel maps to the published `latest` feed. |
 | `apps/shell/src/main/index.ts` | About-page star count from our repository. |
+| `apps/shell/src/renderer/src/TabBar.tsx`, `tabbar.css` | Light / dark button beside the window buttons (`oxee-theme-button.tsx`). |
 | `apps/shell/src/renderer/src/SettingsModal.tsx` | About-page repository label. |
 | `apps/shell/src/renderer/src/IntegrationsPane.tsx` | `npx skills add Oxeegen/OxeeOffice`. |
 | `packages/electron-utils/src/github-menu.ts` | Help-menu / star CTA repository URL. |
@@ -381,7 +387,7 @@ bundles. Where that behaviour now lives in source:
 | Auto-update from GitHub Releases | Done |
 | Windows + Linux release workflow, package check, launch check | Done |
 | Oxeegen as the provider in AI Model and AI Media & Search, US/EU endpoints pre-filled; no Genspark sign-in, account page, credits, cloud tools or cloud projects | Done |
-| Brave search behind the Oxeegen search entry; OpenAI `gpt-image-2.5-flare` for images | Done |
+| Brave search behind the Oxeegen search entry; Oxee-image for images | Done |
 | Model picker in each AI panel (Max, Pro, Flash, Instant) | Upstream's picker since 0.11.411 |
 | Native slide-deck building | Done — upstream builds decks locally when Genspark's cloud is off |
 | Markdown page width | Done |

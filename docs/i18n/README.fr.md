@@ -422,9 +422,10 @@ réglages.
 Aucune clé n'est jamais intégrée aux builds, puisque les versions sont publiques.
 
 Sous **Médias IA et recherche**, la recherche web et d'images passe par **Brave
-Search** — collez une clé API Brave dans l'entrée de recherche Oxeegen — et la
-génération d'images utilise **OpenAI** (`gpt-image-2.5-flare`, qualité moyenne) avec
-votre clé OpenAI, en attendant qu'Oxeegen propose ses propres modèles d'images.
+Search** — collez une clé API Brave dans l'entrée de recherche Oxeegen. Les images sont
+créées et modifiées par le modèle d'images d'Oxeegen, **Oxee-image**, en trois secondes
+environ, et les images et vidéos sont lues par les modèles Oxee. Tous deux utilisent la clé
+de **Modèle IA**, sauf si vous leur en donnez une autre.
 
 **Ou utilisez votre propre clé.** Paramètres → Modèle IA propose aussi Claude, OpenAI,
 Gemini, DeepSeek, Kimi, GLM, Qwen, Doubao, MiniMax, Grok, Mistral, OpenRouter, Requesty,
@@ -818,8 +819,9 @@ plutôt qu'en image de page.
 Oui. Oxeegen est le fournisseur par défaut, et les paramètres acceptent aussi des clés
 pour Claude, OpenAI, Gemini, DeepSeek, Kimi, GLM, Qwen, Doubao, MiniMax, Grok, Mistral,
 OpenRouter et bien d'autres, ou tout point de terminaison compatible OpenAI, serveurs de
-modèles locaux compris. La recherche, la génération d'images et l'analyse d'images et
-de vidéos ont leurs propres clés sous Paramètres → Médias IA et recherche.
+modèles locaux compris. La recherche web a sa propre clé sous Paramètres → Médias IA et
+recherche, où la génération d'images et l'analyse d'images et de vidéos peuvent aussi
+recevoir un autre fournisseur et une autre clé.
 
 </details>
 

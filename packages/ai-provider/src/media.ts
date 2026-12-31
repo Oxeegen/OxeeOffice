@@ -6,7 +6,7 @@ import type {
   AiSettings,
 } from './types'
 // OxeeOffice brand hook: the Oxeegen layer
-import { withOxeegenMedia, withOxeegenMediaDefaults } from './oxeegen'
+import { oxeegenMediaOf, withOxeegenMedia, withOxeegenMediaDefaults } from './oxeegen'
 
 export const OPENAI_IMAGES_BASE_URL = 'https://api.openai.com/v1'
 export const GEMINI_MEDIA_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
@@ -318,7 +318,7 @@ export function defaultAiMediaSettings(): AiMediaSettings {
       baseUrl: meta.needsBaseUrl ? '' : undefined,
     }
   }
-  // OxeeOffice brand hook: images → OpenAI, analysis → Oxeegen (oxeegen.ts)
+  // OxeeOffice brand hook: images and analysis → Oxeegen (oxeegen.ts)
   return withOxeegenMediaDefaults({
     imageProvider: 'genspark',
     analysisProvider: 'genspark',
@@ -397,7 +397,7 @@ export function activeMediaProvider(
   settings: Pick<AiSettings, 'media'>,
   capability: MediaCapability,
 ): AiMediaProviderId {
-  const media = settings.media
+  const media = oxeegenMediaOf(settings) // OxeeOffice brand hook: a blank key uses the chat key
   if (!media) return 'genspark'
   const id =
     capability === 'image'
@@ -419,7 +419,7 @@ export function activeMediaConfig(
 ): { provider: Exclude<AiMediaProviderId, 'genspark'>; config: AiMediaProviderConfig } | null {
   const provider = activeMediaProvider(settings, capability)
   if (provider === 'genspark') return null
-  return { provider, config: settings.media!.providers[provider] }
+  return { provider, config: oxeegenMediaOf(settings)!.providers[provider] } // OxeeOffice brand hook
 }
 
 function byokModel(

@@ -17,6 +17,8 @@ AI model configuration has its own article; **AI Media & Search** is where you t
 
 Light / Dark / System. System follows the OS appearance, and the editors re-skin in sync without flashing.
 
+The moon or sun button at the right end of the top bar switches between light and dark from anywhere. If you were on System, choose it again here to go back to it.
+
 ## General
 
 OxeeOffice sends no usage statistics, so General has no switch for them.

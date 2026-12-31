@@ -215,18 +215,38 @@ export function withOxeegenDefaults(settings: AiSettings): AiSettings {
   }
 }
 
-// ── Media (image / video analysis) ──────────────────────────────────────────
+// ── Media (images, image / video analysis) ──────────────────────────────────
+
+/**
+ * Oxeegen's own image model, the default since 0.15.1296 (Fred, 2026-12-31). Served on the
+ * chat endpoint as the OpenAI Images API: /images/generations and /images/edits (one or
+ * several source pictures). Measured that day on the US server: 2.5-3.5 s a picture, 5-6 s
+ * an edit; requests sent together wait their turn (~2 s each) and are not mixed up.
+ * `/models` does not list it.
+ */
+export const OXEEGEN_IMAGE_MODEL = 'Oxee-image'
+
+/** Unlike gpt-image it draws the exact shape asked for. */
+const OXEEGEN_IMAGE_SIZES: Record<string, string> = {
+  '1:1': '1024x1024',
+  '16:9': '1536x864',
+  '3:2': '1536x1024',
+  '4:3': '1472x1104',
+  '9:16': '864x1536',
+  '2:3': '1024x1536',
+  '3:4': '1104x1472',
+}
 
 export const OXEEGEN_MEDIA_PROVIDER: AiMediaProviderMeta = {
   id: 'oxeegen',
   label: 'Oxeegen',
-  description: 'Oxeegen vision models read images and video',
-  keyPlaceholder: 'Oxeegen API key',
+  description:
+    'Oxee-image makes and edits pictures; Oxee models read images and video. Leave the key blank to use the one from AI Model',
+  keyPlaceholder: 'Same key as AI Model',
   defaultBaseUrl: OXEEGEN_DEFAULT_BASE_URL,
-  // no imageProtocol: Oxeegen serves no image model yet, so image generation
-  // stays with the providers that have one (OpenAI by default)
-  imageModels: [],
-  defaultImageModel: '',
+  imageProtocol: 'openai-images',
+  imageModels: [OXEEGEN_IMAGE_MODEL],
+  defaultImageModel: OXEEGEN_IMAGE_MODEL,
   analysisProtocol: 'openai-chat',
   analysisModels: OXEEGEN_VISION_MODELS,
   defaultAnalysisModel: OXEEGEN_DEFAULT_VISION_MODEL,
@@ -239,11 +259,34 @@ export function withOxeegenMedia(list: AiMediaProviderMeta[]): AiMediaProviderMe
   return [OXEEGEN_MEDIA_PROVIDER, ...list.filter((m) => m.id !== 'genspark').map(withFlareImages)]
 }
 
-// ── Images (OpenAI) ─────────────────────────────────────────────────────────
+/**
+ * The media settings in effect: an Oxeegen entry without a key of its own runs on the key
+ * from AI Model and that key's region, so one pasted key covers chat, pictures and analysis.
+ */
+export function oxeegenMediaOf(settings: Pick<AiSettings, 'media'>): AiMediaSettings | undefined {
+  const media = settings.media
+  if (!oxeegenLayerEnabled() || !media || text(media.providers.oxeegen?.apiKey)) return media
+  const chat = (settings as Partial<AiSettings>).providers?.oxeegen
+  const apiKey = text(chat?.apiKey)
+  if (!apiKey) return media
+  return {
+    ...media,
+    providers: {
+      ...media.providers,
+      oxeegen: {
+        ...media.providers.oxeegen,
+        apiKey,
+        baseUrl: text(chat?.baseUrl) || OXEEGEN_DEFAULT_BASE_URL,
+      },
+    },
+  }
+}
+
+// ── Images ──────────────────────────────────────────────────────────────────
 
 /**
- * Images are generated on OpenAI with gpt-image-2.5-flare ("fast, high-quality
- * everyday image generation"), which replaces gpt-image-2 in the list and in
+ * With OpenAI picked for images, gpt-image-2.5-flare ("fast, high-quality
+ * everyday image generation") replaces gpt-image-2 in the list and in
  * saved settings. Every gpt-image request asks for medium quality instead of
  * OpenAI's `auto`. Measured on a 1536x1024 photo (2026-09-16): Flare 9.6 s at
  * medium (8.3 s at low), gpt-image-2 at auto 15.3 s.
@@ -261,25 +304,53 @@ function withFlareImages(meta: AiMediaProviderMeta): AiMediaProviderMeta {
   }
 }
 
-/** Extra Images API fields for a generation or edit request. */
-export function oxeegenImageRequestFields(provider: string, model: string): { quality?: string } {
-  return oxeegenLayerEnabled() && provider === 'openai' && /^gpt-image/i.test(model.trim())
+/**
+ * Extra Images API fields for a generation or edit request. Oxee-image answers in WebP
+ * unless told otherwise, which Slides cannot place and older Office versions cannot show:
+ * JPEG, then. Its PNGs are uncompressed (3 MB at 1024x1024), so PNG is asked for only with a
+ * transparent background, which the server does not cut out yet (2026-12-31: opaque).
+ */
+export function oxeegenImageRequestFields(
+  provider: string,
+  model: string,
+  transparent = false,
+): Record<string, string> {
+  if (!oxeegenLayerEnabled()) return {}
+  if (provider === 'oxeegen')
+    return transparent
+      ? { background: 'transparent', output_format: 'png' }
+      : { output_format: 'jpeg' }
+  return provider === 'openai' && /^gpt-image/i.test(model.trim())
     ? { quality: OXEEGEN_OPENAI_IMAGE_QUALITY }
     : {}
+}
+
+/**
+ * The `size` of an Oxee-image request, or undefined to leave upstream's. Without one the
+ * server draws 2048x2048; an edit without one keeps the proportions of its source picture.
+ */
+export function oxeegenImageSize(
+  provider: string,
+  aspectRatio: string | undefined,
+  editing: boolean,
+): { size: string | undefined } | undefined {
+  if (!oxeegenLayerEnabled() || provider !== 'oxeegen') return undefined
+  const size = aspectRatio ? OXEEGEN_IMAGE_SIZES[aspectRatio] : undefined
+  return { size: size ?? (editing ? undefined : OXEEGEN_IMAGE_SIZES['1:1']) }
 }
 
 export function withOxeegenMediaDefaults(media: AiMediaSettings): AiMediaSettings {
   if (!oxeegenLayerEnabled()) return media
   return {
     ...media,
-    imageProvider: 'openai',
+    imageProvider: 'oxeegen',
     analysisProvider: 'oxeegen',
     videoAnalysisProvider: 'oxeegen',
     providers: {
       ...media.providers,
       oxeegen: {
         apiKey: '',
-        imageModel: '',
+        imageModel: OXEEGEN_IMAGE_MODEL,
         analysisModel: OXEEGEN_DEFAULT_VISION_MODEL,
         baseUrl: OXEEGEN_DEFAULT_BASE_URL,
       },
@@ -323,10 +394,13 @@ type StoredSettings = Partial<AiSettings> & LegacyAiSettings
  *   (key, base URL, Oxee model): it is copied to `oxeegen` unless that already
  *   holds a key.
  * - Media and search selections of `genspark` meant "the sign-in", which does
- *   not exist here: analysis/video/search go to Oxeegen, images to OpenAI.
+ *   not exist here: they all go to Oxeegen.
  * - Empty Oxeegen base URLs are filled with the default region, so the field
  *   is never blank in Settings.
  * - A saved OpenAI image model of gpt-image-2 becomes gpt-image-2.5-flare.
+ * - Files from before Oxee-image (their Oxeegen media entry names no image model) that still
+ *   hold the old image default, OpenAI Flare, move to Oxee-image when there is an Oxeegen
+ *   key. Saving writes the model name, so picking OpenAI again afterwards stays.
  */
 /** A plain object (not null, not an array): the only shape the migration edits. */
 function isPlainObject(value: unknown): value is Record<string, any> {
@@ -363,16 +437,33 @@ export function migrateToOxeegen<T extends StoredSettings>(stored: T): T {
 
   if (isPlainObject(out.media)) {
     const media: Record<string, any> = { ...out.media }
-    if (media.imageProvider === 'genspark') media.imageProvider = 'openai'
+    if (media.imageProvider === 'genspark') media.imageProvider = 'oxeegen'
     if (media.analysisProvider === 'genspark') media.analysisProvider = 'oxeegen'
     if (media.videoAnalysisProvider === 'genspark') media.videoAnalysisProvider = 'oxeegen'
     if (isPlainObject(media.providers)) {
       const mediaProviders: Record<string, any> = { ...media.providers }
       const oxee = mediaProviders.oxeegen
-      if (isPlainObject(oxee) && !text(oxee.baseUrl)) {
-        mediaProviders.oxeegen = { ...oxee, baseUrl: OXEEGEN_DEFAULT_BASE_URL }
+      const beforeOxeeImage = !text(isPlainObject(oxee) ? oxee.imageModel : undefined)
+      if (isPlainObject(oxee)) {
+        mediaProviders.oxeegen = {
+          ...oxee,
+          imageModel: text(oxee.imageModel) || OXEEGEN_IMAGE_MODEL,
+          baseUrl: text(oxee.baseUrl) || OXEEGEN_DEFAULT_BASE_URL,
+        }
       }
       const openai = mediaProviders.openai
+      const openaiModel = text(isPlainObject(openai) ? openai.imageModel : undefined)
+      const hasKey =
+        !!text(isPlainObject(oxee) ? oxee.apiKey : undefined) ||
+        !!text(isPlainObject(out.providers) ? out.providers.oxeegen?.apiKey : undefined)
+      if (
+        media.imageProvider === 'openai' &&
+        beforeOxeeImage &&
+        hasKey &&
+        ['', REPLACED_OPENAI_IMAGE_MODEL, OXEEGEN_OPENAI_IMAGE_MODEL].includes(openaiModel)
+      ) {
+        media.imageProvider = 'oxeegen'
+      }
       if (isPlainObject(openai) && text(openai.imageModel) === REPLACED_OPENAI_IMAGE_MODEL) {
         mediaProviders.openai = { ...openai, imageModel: OXEEGEN_OPENAI_IMAGE_MODEL }
       }

@@ -397,9 +397,9 @@ settings.
 Keys are never bundled, because releases are public.
 
 Under **AI Media & Search**, web and image search run on **Brave Search** — paste a
-Brave API key into the Oxeegen search entry — and image generation uses **OpenAI**
-(`gpt-image-2.5-flare`, medium quality) with your OpenAI key, until Oxeegen serves its
-own image models.
+Brave API key into the Oxeegen search entry. Pictures are made and edited by Oxeegen's own
+image model, **Oxee-image**, in about three seconds each, and images and video are read by
+the Oxee models. Both use the key from **AI Model** unless you give them one of their own.
 
 **Or bring your own key.** Settings → AI Model also lists Claude, OpenAI, Gemini,
 DeepSeek, Kimi, GLM, Qwen, Doubao, MiniMax, Grok, Mistral, OpenRouter, Requesty,
@@ -757,8 +757,8 @@ image.
 Yes. Oxeegen is the default, and Settings also accepts keys for Claude, OpenAI,
 Gemini, DeepSeek, Kimi, GLM, Qwen, Doubao, MiniMax, Grok, Mistral, OpenRouter and
 many others, or any OpenAI-compatible endpoint, including local model servers.
-Search, image generation and image/video analysis take their own keys under
-Settings → AI Media & Search.
+Web search takes its own key under Settings → AI Media & Search, where image generation
+and image/video analysis can also be given another provider and key.
 
 </details>
 
