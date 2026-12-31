@@ -1,5 +1,6 @@
 import { RIBBON_GROUP_LABELS } from '@genoffice/ui/ribbon-group-labels'
 import { RibbonGroup } from '@genoffice/ui/ribbon-group'
+import { WordGlyph } from '@genoffice/ui/word-glyph'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { wrapBigCaptions } from './ribbon-caption-wrap'
 import { fitRibbon, styleCardRoom } from './ribbon-fit'
@@ -7,7 +8,8 @@ import { fitTabRow } from './ribbon-tab-fit'
 import type { StyleSetSource } from '../style-set-previews'
 import type { SavedTheme } from '../saved-themes'
 import { ArrangeGroup } from './ribbon-arrange-group'
-import { AiRibbonGroup } from './ribbon-ai-group'
+import { FormatPaneGroup } from './ribbon-format-pane-group'
+import { AiRibbonGroup, AiTabRowButton } from './ribbon-ai-group'
 import type { Lang } from '@genoffice/i18n'
 
 import type {
@@ -67,12 +69,18 @@ import { setInactiveSelectionShown } from '../editor/inactive-selection'
 import type { PasteMode } from '../editor/paste-options'
 import { formatNumber } from '../editor/numbering'
 import { getActiveSubEditor } from '../editor/active-editor'
-import { originalPictureSizeOf } from '../editor/picture-bytes'
-import { runPictureShownShare } from '../editor/picture-props'
+import { setPictureAspectLock, usePictureAspectLock } from '../editor/picture-aspect-lock'
+import {
+  PICTURE_TWIPS_MAX,
+  PICTURE_TWIPS_MIN,
+  resetPictureSizeOf,
+  sizeWithSide,
+} from '../editor/picture-size'
 import { selectedGraphicFill } from '../editor/graphics-fill'
 import { listLibrary, previewLevelText, type ListPresetKind } from '../list-presets'
 import type { InkTool } from '../editor/ink'
 import type { InkPreset } from '../editor/ink-presets'
+import { listItemSelected } from '../editor/multi-select'
 import {
   RbCommand,
   RbMenuCommand,
@@ -82,12 +90,17 @@ import {
   type RibbonCommandSource,
 } from './ribbon-command'
 import { RbTextEffects } from './ribbon-text-effects'
+import { UnderlineMenu } from './ribbon-underline-menu'
+import { takesArrows, withShapeFill } from '../editor/shape-style'
+import { ShapeFillRows, ShapeOutlineRows } from './ribbon-shape-style-menus'
+import { BordersMenu, PARAGRAPH_BORDER_SIDES } from './ribbon-borders-menu'
+import { directionIcon } from './word-icons-menu'
 import type { RibbonFormatState } from './ribbon-format-state'
 import { setSelectedColumnWidth } from '../editor/table-sizing'
 import {
   enterSelectedTable,
   inTableOrSelected,
-  tableCellsSelection,
+  commandCellsSelection,
   type CellHAlign,
   type CellTextDirection,
   type CellVAlign,
@@ -95,24 +108,9 @@ import {
 } from '../editor/table-ops'
 import { TABLE_AUTO_FIT_OPTIONS, type TablePropertiesTab } from './TablePropertiesDialog'
 import type { TableDialogKind } from './TableDialogs'
-import {
-  IconCellAlign,
-  IconCellMargins,
-  IconDeleteCells,
-  IconDistributeColumns,
-  IconDistributeRows,
-  IconGridlines,
-  IconInsertCells,
-  IconSelectCells,
-  IconSplitTable,
-  IconTextDirection,
-} from './table-icons'
-import {
-  TABLE_BORDER_MENU,
-  setSelectionBorders,
-  type TableBorderMode,
-} from '../editor/table-borders'
+import { setSelectionBorders, type TableBorderMode } from '../editor/table-borders'
 import { repeatHeaderState } from '../editor/table-properties'
+import { tableAutoFitModeOf } from '../table-layout'
 import { useI18n, type StringKey, type TFunc } from '../i18n/locale'
 import type { ActionCommandId } from '../../shared/commands'
 import type { EditTarget } from '../commands/edit-target'
@@ -126,7 +124,7 @@ import {
   FALLBACK_STYLES,
   activeStyleKey as activeStyleKeyOf,
   collectUsedStyleIds,
-  quickStyleEntries,
+  offeredQuickStyles,
   styleKeyOf,
   styleLabel,
   stylePreviewCss,
@@ -148,6 +146,7 @@ import {
   parseFontSize,
   stepFontSize as stepSizeInList,
 } from '../font-sizes'
+import { isModalOpen } from '../modal-open'
 import { useSystemFontFamilies } from '../system-fonts'
 import { cssFontFamily } from '../text-layout/font-rules'
 import type { RevisionFilter } from '../editor/revision-filters'
@@ -167,55 +166,10 @@ import {
 } from './ribbon-tabs'
 import { ZoteroTab } from './ribbon-zotero-tab'
 import type { CommentsMode } from './comments-mode'
-import {
-  IconAlignCenter,
-  IconAlignJustify,
-  IconAlignLeft,
-  IconAlignRight,
-  IconAutoFit,
-  IconBorderAll,
-  IconBorderBottom,
-  IconBorderDiagonalDown,
-  IconBorderDiagonalUp,
-  IconBorderInner,
-  IconBorderInsideH,
-  IconBorderInsideV,
-  IconBorderLeft,
-  IconBorderNone,
-  IconBorderOuter,
-  IconBorderRight,
-  IconBorderTop,
-  IconCaret,
-  IconConvert,
-  IconColDelete,
-  IconColInsertLeft,
-  IconColInsertRight,
-  IconClearFormat,
-  IconSort,
-  IconCrop,
-  IconMergeCells,
-  IconPasteMerge,
-  IconPasteSource,
-  IconPasteText,
-  IconPicture,
-  IconRemoveBg,
-  IconReplacePicture,
-  IconRowDelete,
-  IconRowInsertAbove,
-  IconRowInsertBelow,
-  IconShading,
-  IconBorderPainter,
-  IconBorderStyles,
-  IconPen,
-  IconFontColorA,
-  IconSplitCells,
-  IconTableDelete,
-  IconRepeatHeader,
-  IconTableProperties,
-  IconComments,
-} from './icons'
+import { IconCaret, IconComments } from './icons'
 import { FL_STACK, FluentIcon } from './fluent-icon'
-import { WordIcon } from './word-icons'
+import { WordIcon, type WordIconName } from './word-icons'
+import { cellAlignGlyph } from './word-icons-table'
 /**
  * Word's ribbon style gallery: body-size text drawn small enough that the whole
  * "AaBbCcDdEe" fits its card (11pt -> 10px), headings drawn large and cut off
@@ -223,6 +177,8 @@ import { WordIcon } from './word-icons'
  */
 const WORD_GALLERY_SCALE = (pt: number) =>
   Math.round(pt <= 12 ? Math.max(9, pt * 0.92) : Math.min(26, pt * 1.4))
+
+const NO_STYLES: ReadonlyMap<string, StyleInfo> = new Map()
 
 interface RibbonProps {
   /** App keyboard shortcuts reuse ribbon closures through here (font-size stepping keeps its coalescing) */
@@ -253,6 +209,8 @@ interface RibbonProps {
   recentListPresets?: Record<ListPresetKind, CustomNumberingLevel[][]>
   /** document character styles, from ParsedDoc.styles (type === 'character') */
   styles?: Map<string, StyleInfo>
+  /** Word's own styles the document does not define: the gallery lists them all the same */
+  builtInStyles?: ReadonlyMap<string, StyleInfo>
   /** document-wide text defaults from styles.xml */
   docDefaults?: DocDefaults
   /** Word's table dialogs live in App so the right-click menu and the Table menu share them */
@@ -323,6 +281,9 @@ interface RibbonProps {
   showNav: boolean
   /** Home > Styles > Styles Pane (Word for Mac) */
   showStylesPane?: boolean
+  /** right-click a Quick Style card: open the Styles pane's Modify/Update/New menu */
+  onStyleContextMenu?: (info: StyleInfo, x: number, y: number) => void
+  showPicturePane?: boolean
   commentCount: number
   /** unresolved root comments (drives the AI resolve-comments action) */
   openCommentCount: number
@@ -401,31 +362,28 @@ const ZOTERO_TAB = 'zotero'
 const TABLE_TABS = ['tableDesign', 'tableLayout'] as const
 
 /** OOXML ST_Border values the renderer draws distinctly; glyph labels keep the picker language-neutral */
-/** Borders ▾ entries: label + gallery glyph, in TABLE_BORDER_MENU (Word) order */
-const TABLE_BORDER_ITEMS: Record<
-  TableBorderMode,
-  { label: StringKey; Icon: (props: { size?: number }) => ReactNode }
-> = {
-  bottom: { label: 'ribbonBorderBottom', Icon: IconBorderBottom },
-  top: { label: 'ribbonBorderTop', Icon: IconBorderTop },
-  left: { label: 'ribbonBorderLeft', Icon: IconBorderLeft },
-  right: { label: 'ribbonBorderRight', Icon: IconBorderRight },
-  none: { label: 'ribbonNoBorders', Icon: IconBorderNone },
-  all: { label: 'ribbonAllBorders', Icon: IconBorderAll },
-  outer: { label: 'ribbonOuterBorders', Icon: IconBorderOuter },
-  inner: { label: 'ribbonInnerBorders', Icon: IconBorderInner },
-  insideH: { label: 'ribbonTableInsideHBorders', Icon: IconBorderInsideH },
-  insideV: { label: 'ribbonTableInsideVBorders', Icon: IconBorderInsideV },
-  tl2br: { label: 'ribbonTableDiagonalDownBorders', Icon: IconBorderDiagonalDown },
-  tr2bl: { label: 'ribbonTableDiagonalUpBorders', Icon: IconBorderDiagonalUp },
+/** Borders ▾ entries: label + gallery glyph, as BordersMenu lists them */
+const TABLE_BORDER_ITEMS: Record<TableBorderMode, { label: StringKey; icon: WordIconName }> = {
+  bottom: { label: 'ribbonBorderBottom', icon: 'borderBottom' },
+  top: { label: 'ribbonBorderTop', icon: 'borderTop' },
+  left: { label: 'ribbonBorderLeft', icon: 'borderLeft' },
+  right: { label: 'ribbonBorderRight', icon: 'borderRight' },
+  none: { label: 'ribbonNoBorders', icon: 'borderNone' },
+  all: { label: 'ribbonAllBorders', icon: 'borderAll' },
+  outer: { label: 'ribbonOuterBorders', icon: 'borderOuter' },
+  inner: { label: 'ribbonInnerBorders', icon: 'borderInner' },
+  insideH: { label: 'ribbonTableInsideHBorders', icon: 'borderInsideH' },
+  insideV: { label: 'ribbonTableInsideVBorders', icon: 'borderInsideV' },
+  tl2br: { label: 'ribbonTableDiagonalDownBorders', icon: 'borderDiagonalDown' },
+  tr2bl: { label: 'ribbonTableDiagonalUpBorders', icon: 'borderDiagonalUp' },
 }
 
 /** Table Layout ▸ Select ▾ in Word for Mac order */
-const TABLE_SELECT_ITEMS: Array<[TableSelectKind, StringKey]> = [
-  ['cell', 'ribbonSelectCell'],
-  ['column', 'ribbonSelectColumn'],
-  ['row', 'ribbonSelectRow'],
-  ['table', 'ribbonSelectTable'],
+const TABLE_SELECT_ITEMS: Array<[TableSelectKind, StringKey, WordIconName]> = [
+  ['cell', 'ribbonSelectCell', 'tableSelectCell'],
+  ['column', 'ribbonSelectColumn', 'tableSelectColumn'],
+  ['row', 'ribbonSelectRow', 'tableSelectRow'],
+  ['table', 'ribbonSelectTable', 'tableSelectTable'],
 ]
 
 const CELL_ALIGN_GRID: Array<[CellVAlign, CellHAlign, StringKey]> = [
@@ -456,11 +414,11 @@ const TEXTBOX_DIRECTION_LABELS: Record<string, StringKey> = {
 const IMAGE_TABS = ['pictureFormat'] as const
 const SHAPE_TABS = ['shapeFormat'] as const
 /** Shape Format ▸ Arrange ordering: label + glyph + command, in Word order */
-const ASIAN_LAYOUT_ITEMS: Array<[ActionCommandId, StringKey]> = [
-  ['format-horizontal-in-vertical', 'ribbonHorizontalInVertical'],
-  ['format-combine-characters', 'ribbonCombineCharacters'],
-  ['format-two-lines-in-one', 'ribbonTwoLinesInOne'],
-  ['format-fit-text', 'ribbonFitText'],
+const ASIAN_LAYOUT_ITEMS: Array<[ActionCommandId, StringKey, WordIconName]> = [
+  ['format-horizontal-in-vertical', 'ribbonHorizontalInVertical', 'asianHorizontal'],
+  ['format-combine-characters', 'ribbonCombineCharacters', 'asianCombine'],
+  ['format-two-lines-in-one', 'ribbonTwoLinesInOne', 'asianTwoLines'],
+  ['format-fit-text', 'ribbonFitText', 'asianFit'],
 ]
 
 /**
@@ -532,10 +490,6 @@ const TAB_LABEL_KEYS: Record<string, StringKey> = {
 }
 
 /** Word's picture size limits in twips (0.01"–22") */
-export const PICTURE_TWIPS_MIN = 14
-export const PICTURE_TWIPS_MAX = 31680
-export const clampPictureTwips = (twips: number) =>
-  Math.min(PICTURE_TWIPS_MAX, Math.max(PICTURE_TWIPS_MIN, twips))
 
 /** Word's top-right document mode: Viewing wins over Reviewing (read mode hides editing state) */
 export type DocMode = 'editing' | 'reviewing' | 'viewing'
@@ -559,23 +513,23 @@ const NOOP_CHAIN = new Proxy(
 // the deferred re-layout still feels attached to the click.
 const FONT_STEP_COALESCE_MS = 300
 
-/** Word text highlight colors (OOXML named values) */
-const HIGHLIGHTS = [
-  'yellow',
-  'green',
-  'cyan',
-  'magenta',
-  'blue',
-  'red',
-  'darkBlue',
-  'darkCyan',
-  'darkGreen',
-  'darkMagenta',
-  'darkRed',
-  'darkYellow',
-  'darkGray',
-  'lightGray',
-  'black',
+/** Text highlight colors (OOXML named values), by the names the menu shows */
+const HIGHLIGHTS: Array<[string, StringKey]> = [
+  ['yellow', 'ribbonTcColorYellow'],
+  ['green', 'ribbonTcColorBrightGreen'],
+  ['cyan', 'ribbonTcColorTurquoise'],
+  ['magenta', 'ribbonTcColorPink'],
+  ['blue', 'ribbonTcColorBlue'],
+  ['red', 'ribbonTcColorRed'],
+  ['darkBlue', 'ribbonTcColorDarkBlue'],
+  ['darkCyan', 'ribbonTcColorTeal'],
+  ['darkGreen', 'ribbonTcColorGreen'],
+  ['darkMagenta', 'ribbonTcColorViolet'],
+  ['darkRed', 'ribbonTcColorDarkRed'],
+  ['darkYellow', 'ribbonTcColorDarkYellow'],
+  ['darkGray', 'ribbonTcColorGray50'],
+  ['lightGray', 'ribbonTcColorGray25'],
+  ['black', 'ribbonTcColorBlack'],
 ]
 
 const LINE_SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3]
@@ -603,6 +557,8 @@ function RibbonInner({
   onTableDialog,
   tableGridlines,
   styles,
+  onStyleContextMenu,
+  builtInStyles = NO_STYLES,
   docDefaults,
   onOpen,
   onSave,
@@ -719,8 +675,8 @@ function RibbonInner({
   const wasInHf = useRef(false)
   /** Picture Format → remove background / crop dialogs */
   // Word's Lock aspect ratio is per picture: a newly selected picture starts locked
-  const [lockAspect, setLockAspect] = useState(true)
-  useEffect(() => setLockAspect(true), [fs.imageKey])
+  const lockAspect = usePictureAspectLock()
+  useEffect(() => setPictureAspectLock(true), [fs.imageKey])
 
   useEffect(() => {
     if (showZotero) return
@@ -827,10 +783,6 @@ function RibbonInner({
 
   // ---- Picture Format (contextual tab when an image block is selected, same mechanism as tables) ----
   const inImage = fs.imageSelected && (!sub || fs.inlinePicture)
-  // a picture in a line of text stands where its paragraph's alignment puts it
-  const pictureAlign = fs.inlinePicture
-    ? (fs.align ?? (fs.bidi ? 'right' : 'left'))
-    : (fs.imageAlign ?? 'left')
 
   useEffect(() => {
     if (inImage && !wasInImage.current) {
@@ -894,11 +846,9 @@ function RibbonInner({
     if (!canEdit) return
     const sel = selectedBoxes()
     if (!sel) return
-    const box = { ...sel.boxes[sel.index] }
-    if ('fill' in patch) {
-      if (patch.fill) box.fill = patch.fill
-      else delete box.fill
-    }
+    const was = sel.boxes[sel.index]
+    const box =
+      'fill' in patch ? withShapeFill(was, { kind: 'solid', hex: patch.fill ?? null }) : { ...was }
     if ('borderColor' in patch) {
       if (patch.borderColor) box.borderColor = patch.borderColor
       else delete box.borderColor
@@ -993,27 +943,8 @@ function RibbonInner({
     const w = fs.imageWidthPx ?? 0
     const h = fs.imageHeightPx ?? 0
     if (!w || !h) return
-    const px = twipsToPx(clampPictureTwips(twips))
-    const side = Math.max(1, Math.round(px))
-    const next =
-      dim === 'w'
-        ? { w: side, h: lockAspect ? Math.max(1, Math.round((px * h) / w)) : h }
-        : { w: lockAspect ? Math.max(1, Math.round((px * w) / h)) : w, h: side }
+    const next = sizeWithSide({ w, h }, dim, twips, lockAspect)
     setPicturePx(next.w, next.h)
-  }
-
-  /** a cell picture resets to its cell's width at most (Word clips a wider one): the
-   *  text column stands in for every other host */
-  const inlinePictureHostWidthPx = (): number => {
-    if (!fs.inlinePicture) return sectionContentWidthPx
-    const sel = ed.state.selection
-    const dom =
-      sel instanceof NodeSelection ? (ed.view.nodeDOM(sel.from) as HTMLElement | null) : null
-    const cell = dom?.closest<HTMLElement>('.page-hf-cell, td, th')
-    if (!cell) return sectionContentWidthPx
-    const cs = getComputedStyle(cell)
-    const inner = cell.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
-    return inner > 0 ? inner : sectionContentWidthPx
   }
 
   /** inline run pictures size through their own node; block pictures through docProtected */
@@ -1039,29 +970,12 @@ function RibbonInner({
       .run()
   }
 
-  /** Word's Reset Size: the picture's own size at the density its file states. A picture wider
-   *  than the text column is fitted to it (the page cannot show the overflow). */
   const resetPictureSize = async () => {
     if (!canEdit) return
     const url = fs.imageDataUrl
     if (!inImage || !url) return
-    try {
-      const whole = await originalPictureSizeOf(url)
-      // a picture its file crops counts the part the crop shows as its own size (Word)
-      const sel = ed.state.selection
-      const shown =
-        fs.inlinePicture && sel instanceof NodeSelection
-          ? runPictureShownShare(sel.node.attrs)
-          : { w: 1, h: 1 }
-      const natural = { width: whole.width * shown.w, height: whole.height * shown.h }
-      const scale = Math.min(1, inlinePictureHostWidthPx() / natural.width)
-      setPicturePx(
-        Math.max(1, Math.round(natural.width * scale)),
-        Math.max(1, Math.round(natural.height * scale)),
-      )
-    } catch {
-      /* decode failed: leave as is */
-    }
+    const size = await resetPictureSizeOf(ed, url, sectionContentWidthPx)
+    if (size) setPicturePx(size.w, size.h)
   }
 
   const runTableCommand = (command: Command) => {
@@ -1101,7 +1015,6 @@ function RibbonInner({
     }
   }, [editor])
   const [lastBorderMode, setLastBorderMode] = useState<TableBorderMode>('bottom')
-  const LastBorderIcon = TABLE_BORDER_ITEMS[lastBorderMode].Icon
   const applyCellBorders = (mode: TableBorderMode) => {
     setLastBorderMode(mode)
     runTableCommand(
@@ -1112,21 +1025,15 @@ function RibbonInner({
   // Word's Home ▸ Borders is the table gallery whenever the selection sits in a
   // table: the lines go on the selected cells, not on their paragraphs. A
   // focused textbox / header / footer sub-editor is never "in a table".
-  const HOME_BORDER_CELL_MODE: Record<string, TableBorderMode> = {
-    b: 'bottom',
-    t: 'top',
-    l: 'left',
-    r: 'right',
-    tblr: 'all',
-    none: 'none',
-  }
-  const applyHomeBorders = (borders: string | null) => {
-    if (!sub && inTableOrSelected(editor.state)) {
-      applyCellBorders(HOME_BORDER_CELL_MODE[borders ?? 'none'])
+  const bordersCells = () => !sub && inTableOrSelected(editor.state)
+  const applyHomeBorders = (mode: TableBorderMode) => {
+    if (bordersCells()) {
+      applyCellBorders(mode)
       setDropdown(null)
       return
     }
-    setParaAttr({ borders })
+    const borders = PARAGRAPH_BORDER_SIDES[mode]
+    if (borders !== undefined) setParaAttr({ borders })
   }
 
   /** Set row height for selected rows (twips; null = auto) */
@@ -1171,7 +1078,7 @@ function RibbonInner({
   const tableAttrs = inTable ? editor.getAttributes('docTable') : {}
   const tableHeader = (() => {
     if (!inTable) return { enabled: false, active: false }
-    const cells = tableCellsSelection(editor.state)
+    const cells = commandCellsSelection(editor.state)
     return repeatHeaderState(
       cells ? editor.state.apply(editor.state.tr.setSelection(cells)) : editor.state,
     )
@@ -1184,10 +1091,7 @@ function RibbonInner({
     bandedRows: true,
     bandedColumns: false,
   }
-  const tableAutoFitMode: TableAutoFitMode =
-    tableAttrs.tblAutoFit === 'contents' || tableAttrs.tblAutoFit === 'window'
-      ? tableAttrs.tblAutoFit
-      : 'fixed'
+  const tableAutoFitMode: TableAutoFitMode = tableAutoFitModeOf(tableAttrs)
   const tableAutoFitLabel =
     TABLE_AUTO_FIT_OPTIONS.find(([mode]) => mode === tableAutoFitMode)?.[1] ??
     'ribbonFixedColumnWidth'
@@ -1199,8 +1103,13 @@ function RibbonInner({
     [fs.doc, galleryStyles],
   )
   const galleryEntries = useMemo(
-    () => quickStyleEntries(galleryStyles, new Set(usedKey ? usedKey.split('\u0001') : [])),
-    [galleryStyles, usedKey],
+    () =>
+      offeredQuickStyles(
+        galleryStyles,
+        styles ? builtInStyles : NO_STYLES,
+        new Set(usedKey ? usedKey.split('\u0001') : []),
+      ),
+    [galleryStyles, styles, builtInStyles, usedKey],
   )
   const activeStyleKey = activeStyleKeyOf(fs, styles)
 
@@ -1427,6 +1336,12 @@ function RibbonInner({
               data-tip={label}
               data-style-id={info.styleId}
               onClick={() => apply(info)}
+              onContextMenu={(e) => {
+                if (!onStyleContextMenu || !canEdit || (!isChar && !!sub)) return
+                e.preventDefault()
+                e.stopPropagation()
+                onStyleContextMenu(info, e.clientX, e.clientY)
+              }}
             >
               <span
                 className="style-card-preview"
@@ -1448,19 +1363,24 @@ function RibbonInner({
     pick('list-preset', JSON.stringify(payload))
   }
 
+  // the list galleries set the body's lists, so inside a text box, a header or a
+  // footer they open with their picks greyed; the plain toggles work there
+  const listPicksOff = !canEdit || !!sub
+
+  const inList = fs.listBullet || fs.listOrdered || listItemSelected(editor.state)
   const listLevelRow = (
     <div className="list-gallery-levels">
       <span className="list-gallery-title">{t('ribbonChangeListLevel')}</span>
       {Array.from({ length: 9 }, (_, i) => (
         <button
           key={i}
-          className={`list-gallery-level${fs.listBullet || fs.listOrdered ? '' : ' disabled'}${
+          className={`list-gallery-level${inList ? '' : ' disabled'}${
             editor.isActive('docListItem') &&
             (Number(editor.getAttributes('docListItem').ilvl) || 0) === i
               ? ' selected'
               : ''
           }`}
-          disabled={!(fs.listBullet || fs.listOrdered)}
+          disabled={listPicksOff || !inList}
           aria-label={t('appParaOutlineLevelN', { n: String(i + 1) })}
           onClick={() => pick('list-level', String(i))}
         >
@@ -1483,6 +1403,7 @@ function RibbonInner({
           <button
             key={`${kind}-${i}`}
             className={`list-gallery-card ${kind === 'multi' ? 'list-gallery-card-multi' : kind === 'bullets' ? 'list-gallery-glyph' : 'list-gallery-preview'}`}
+            disabled={listPicksOff}
             onClick={() => pickListPreset(levels, kind)}
           >
             {render(levels)}
@@ -1709,7 +1630,7 @@ function RibbonInner({
       const one = e.shiftKey !== e.altKey
       const copy = e.code === 'KeyC' && (IS_MAC ? one : e.shiftKey && !e.altKey)
       const paste = e.code === 'KeyV' && e.altKey && e.shiftKey !== IS_MAC
-      if (!copy && !paste) return
+      if ((!copy && !paste) || isModalOpen()) return
       const el = document.activeElement
       if (el && el !== document.body && !el.closest('.ProseMirror')) return
       if (!editor.isEditable || getActiveSubEditor()) return
@@ -1893,7 +1814,7 @@ function RibbonInner({
   const fitTabs = () => {
     const row = tabsRowRef.current
     if (!row) return
-    const key = `${row.clientWidth}|${tabRowState}`
+    const key = `${row.clientWidth}|${collapse.collapsed}|${tabRowState}`
     if (tabFitKey.current === key) return
     tabFitKey.current = key
     const out = fitTabRow(row, rowTabs, tab)
@@ -1934,6 +1855,7 @@ function RibbonInner({
         className={`ribbon-tabs ${IN_TAB ? '' : IS_MAC ? 'ribbon-tabs-mac' : 'ribbon-tabs-win'}`}
         onDoubleClick={collapse.onTabsDoubleClick}
       >
+        <AiTabRowButton collapse={collapse} />
         {!IS_MAC && (
           <div className="file-tab-wrap">
             <button
@@ -2229,13 +2151,11 @@ function RibbonInner({
                       onClick={() => setDropdown((v) => (v === 'shapeFill' ? null : 'shapeFill'))}
                     >
                       <span className="rb-big-icon">
-                        <IconShading />
-                        <span
-                          className="rb-color-bar"
-                          style={{
-                            background: fs.shapeFill ? `#${fs.shapeFill}` : 'transparent',
-                          }}
+                        <WordIcon
+                          name="pictureFill"
+                          accent={fs.shapeFill ? `#${fs.shapeFill}` : undefined}
                         />
+                        <IconCaret />
                       </span>
                       <span>{t('ribbonShapeFill')}</span>
                     </button>
@@ -2247,6 +2167,13 @@ function RibbonInner({
                           setShapeStyle({ fill: hex })
                           setDropdown(null)
                         }}
+                        after={
+                          <ShapeFillRows
+                            gradient={fs.shapeFillGradient}
+                            theme={themeColors}
+                            pick={pick}
+                          />
+                        }
                       />
                     )}
                   </div>
@@ -2261,15 +2188,11 @@ function RibbonInner({
                     }
                   >
                     <span className="rb-big-icon">
-                      <IconBorderAll />
-                      <span
-                        className="rb-color-bar"
-                        style={{
-                          background: fs.shapeBorderColor
-                            ? `#${fs.shapeBorderColor}`
-                            : 'transparent',
-                        }}
+                      <WordIcon
+                        name="shapeOutline"
+                        accent={fs.shapeBorderColor ? `#${fs.shapeBorderColor}` : undefined}
                       />
+                      <IconCaret />
                     </span>
                     <span>{t('ribbonShapeOutline')}</span>
                   </button>
@@ -2281,6 +2204,15 @@ function RibbonInner({
                         setShapeStyle({ borderColor: hex })
                         setDropdown(null)
                       }}
+                      after={
+                        <ShapeOutlineRows
+                          dash={fs.shapeDash}
+                          arrows={fs.shapeArrows}
+                          hasOutline={!!fs.shapeBorderColor}
+                          hasEnds={takesArrows(fs.shapePrst)}
+                          pick={pick}
+                        />
+                      }
                     />
                   )}
                 </div>
@@ -2307,18 +2239,23 @@ function RibbonInner({
                 <div className="ribbon-group-items">
                   <div className="rb-col">
                     <div className="rb-row">
-                      {shapeMarkBtn('bold', shapeTextActive.bold, t('ribbonBoldTip'), <b>B</b>)}
+                      {shapeMarkBtn(
+                        'bold',
+                        shapeTextActive.bold,
+                        t('ribbonBoldTip'),
+                        <WordIcon name="bold" />,
+                      )}
                       {shapeMarkBtn(
                         'italic',
                         shapeTextActive.italic,
                         t('ribbonItalicTip'),
-                        <i>I</i>,
+                        <WordIcon name="italic" />,
                       )}
                       {shapeMarkBtn(
                         'underline',
                         shapeTextActive.underline,
                         t('ribbonUnderlineTip'),
-                        <u>U</u>,
+                        <WordIcon name="underline" />,
                       )}
                       <div className="rb-split-wrap">
                         <button
@@ -2330,17 +2267,14 @@ function RibbonInner({
                             setDropdown((v) => (v === 'shapeTextColor' ? null : 'shapeTextColor'))
                           }
                         >
-                          <span className="rb-color-glyph rb-color-glyph-svg">
-                            <IconFontColorA />
-                            <span
-                              className="rb-color-bar"
-                              style={{
-                                background: shapeTextActive.color
-                                  ? `#${shapeTextActive.color}`
-                                  : 'transparent',
-                              }}
-                            />
-                          </span>
+                          <WordIcon
+                            name="fontColor"
+                            accent={
+                              shapeTextActive.color
+                                ? `#${shapeTextActive.color}`
+                                : 'var(--wd-ico-bar)'
+                            }
+                          />
                         </button>
                         {dropdown === 'shapeTextColor' && (
                           <RibbonColorPalette
@@ -2355,10 +2289,26 @@ function RibbonInner({
                       </div>
                     </div>
                     <div className="rb-row">
-                      {shapeAlignBtn('left', t('ribbonAlignLeftTip'), <IconAlignLeft />)}
-                      {shapeAlignBtn('center', t('ribbonAlignCenterTip'), <IconAlignCenter />)}
-                      {shapeAlignBtn('right', t('ribbonAlignRightTip'), <IconAlignRight />)}
-                      {shapeAlignBtn('justify', t('ribbonJustifyTip'), <IconAlignJustify />)}
+                      {shapeAlignBtn(
+                        'left',
+                        t('ribbonAlignLeftTip'),
+                        <WordIcon name="alignLeft" />,
+                      )}
+                      {shapeAlignBtn(
+                        'center',
+                        t('ribbonAlignCenterTip'),
+                        <WordIcon name="alignCenter" />,
+                      )}
+                      {shapeAlignBtn(
+                        'right',
+                        t('ribbonAlignRightTip'),
+                        <WordIcon name="alignRight" />,
+                      )}
+                      {shapeAlignBtn(
+                        'justify',
+                        t('ribbonJustifyTip'),
+                        <WordIcon name="alignJustify" />,
+                      )}
                     </div>
                   </div>
                   <Dropdown
@@ -2396,6 +2346,8 @@ function RibbonInner({
               dropdown={dropdown}
               setDropdown={setDropdown}
             />
+            <div className="ribbon-sep" />
+            <FormatPaneGroup />
           </div>
         ) : tab === 'pictureFormat' && inImage ? (
           <div className="table-ribbon-body">
@@ -2419,7 +2371,8 @@ function RibbonInner({
                         }}
                       >
                         <span className="rb-big-icon">
-                          <IconShading />
+                          <WordIcon name="pictureFill" />
+                          <IconCaret />
                         </span>
                         <span>{t('ribbonGraphicsFill')}</span>
                       </button>
@@ -2450,7 +2403,7 @@ function RibbonInner({
                   onClick={() => runCommand('picture-edit', 'cutout')}
                 >
                   <span className="rb-big-icon">
-                    <IconRemoveBg size={28} />
+                    <WordIcon name="pictureRemoveBg" />
                   </span>
                   <span>{t('ribbonRemoveBg')}</span>
                 </button>
@@ -2461,43 +2414,12 @@ function RibbonInner({
                   onClick={() => runCommand('picture-replace')}
                 >
                   <span className="rb-big-icon">
-                    <IconReplacePicture size={28} />
+                    <WordIcon name="pictureReplace" />
                   </span>
                   <span>{t('ribbonReplacePicture')}</span>
                 </button>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupAdjust')}</div>
-            </RibbonGroup>
-            <div className="ribbon-sep" />
-            {/* ---- left / centre / right: a picture block's own, its paragraph's for a picture in a line ---- */}
-            <RibbonGroup ownItems label={t('ribbonGroupAlignment')}>
-              <div className="ribbon-group-items">
-                <div className="table-tool-inset">
-                  <div className="table-tool-row">
-                    {(
-                      [
-                        ['left', <IconAlignLeft key="l" />, t('ribbonAlignLeftTip')],
-                        ['center', <IconAlignCenter key="c" />, t('ribbonAlignCenterTip')],
-                        ['right', <IconAlignRight key="r" />, t('ribbonAlignRightTip')],
-                      ] as const
-                    ).map(([value, icon, label]) => (
-                      <button
-                        key={value}
-                        className={
-                          pictureAlign === value ? 'table-tool-button active' : 'table-tool-button'
-                        }
-                        disabled={!canEdit}
-                        data-tip={label}
-                        aria-label={label}
-                        onClick={() => runCommand(`align-${value}`)}
-                      >
-                        {icon}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="ribbon-group-label">{t('ribbonGroupAlignment')}</div>
             </RibbonGroup>
             <div className="ribbon-sep" />
             <ArrangeGroup
@@ -2517,7 +2439,7 @@ function RibbonInner({
                   onClick={() => runCommand('picture-edit', 'crop')}
                 >
                   <span className="rb-big-icon">
-                    <IconCrop size={28} />
+                    <WordIcon name="crop" />
                   </span>
                   <span>{t('ribbonCrop')}</span>
                 </button>
@@ -2545,11 +2467,11 @@ function RibbonInner({
                     </label>
                   </div>
                   <div className="table-tool-row">
-                    <label className="table-tool-check">
+                    <label className="table-tool-check gs-controls">
                       <input
                         type="checkbox"
                         checked={lockAspect}
-                        onChange={(e) => setLockAspect(e.target.checked)}
+                        onChange={(e) => setPictureAspectLock(e.target.checked)}
                       />
                       {t('ribbonLockAspectRatio')}
                     </label>
@@ -2565,6 +2487,8 @@ function RibbonInner({
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupSize')}</div>
             </RibbonGroup>
+            <div className="ribbon-sep" />
+            <FormatPaneGroup />
           </div>
         ) : tab === 'tableDesign' ? (
           <div className="table-ribbon-body">
@@ -2618,11 +2542,10 @@ function RibbonInner({
                       setDropdown((current) => (current === 'tableShading' ? null : 'tableShading'))
                     }
                   >
-                    <span className="rb-big-icon rb-big-icon-colored">
-                      <IconShading size={28} />
-                      <span
-                        className="rb-color-bar"
-                        style={{ background: lastShading ? `#${lastShading}` : 'var(--surface)' }}
+                    <span className="rb-big-icon">
+                      <WordIcon
+                        name="pictureFill"
+                        accent={lastShading ? `#${lastShading}` : undefined}
                       />
                       <IconCaret />
                     </span>
@@ -2658,7 +2581,7 @@ function RibbonInner({
                     }
                   >
                     <span className="rb-big-icon">
-                      <IconBorderStyles size={28} />
+                      <WordIcon name="tableBorderStyles" />
                       <IconCaret />
                     </span>
                     <span>{t('ribbonBorderStyle')}</span>
@@ -2777,9 +2700,8 @@ function RibbonInner({
                       )
                     }
                   >
-                    <span className="rb-big-icon rb-big-icon-colored">
-                      <IconPen size={28} />
-                      <span className="rb-color-bar" style={{ background: `#${borderColor}` }} />
+                    <span className="rb-big-icon">
+                      <WordIcon name="tablePenColor" accent={`#${borderColor}`} />
                       <IconCaret />
                     </span>
                     <span>{t('ribbonBorderColor')}</span>
@@ -2808,7 +2730,7 @@ function RibbonInner({
                     onClick={() => applyCellBorders(lastBorderMode)}
                   >
                     <span className="rb-big-icon">
-                      <LastBorderIcon size={28} />
+                      <WordIcon name={TABLE_BORDER_ITEMS[lastBorderMode].icon} />
                     </span>
                     <span>{t('ribbonGroupBorders')}</span>
                   </button>
@@ -2827,25 +2749,16 @@ function RibbonInner({
                     <IconCaret />
                   </button>
                   {dropdown === 'tableBorders' && (
-                    <div data-rb-panel="" className="layout-menu table-autofit-menu">
-                      {TABLE_BORDER_MENU.map((mode) => {
-                        const { label, Icon } = TABLE_BORDER_ITEMS[mode]
-                        return (
-                          <button
-                            key={mode}
-                            className={mode === lastBorderMode ? 'active' : ''}
-                            // command-exempt: moved with its group, not new; the Borders gallery
-                            onClick={() => {
-                              applyCellBorders(mode)
-                              setDropdown(null)
-                            }}
-                          >
-                            <Icon size={17} />
-                            <span>{t(label)}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
+                    <BordersMenu
+                      items={TABLE_BORDER_ITEMS}
+                      inTable
+                      gridlines={!!tableGridlines}
+                      onPick={(mode) => {
+                        applyCellBorders(mode)
+                        setDropdown(null)
+                      }}
+                      onClose={() => setDropdown(null)}
+                    />
                   )}
                 </div>
                 <button
@@ -2855,7 +2768,7 @@ function RibbonInner({
                   onClick={() => runCommand('table-border-painter')}
                 >
                   <span className="rb-big-icon">
-                    <IconBorderPainter size={28} />
+                    <WordIcon name="tableBorderPainter" />
                   </span>
                   <span>{t('ribbonBorderPainter')}</span>
                 </button>
@@ -2876,16 +2789,16 @@ function RibbonInner({
                     }
                   >
                     <span className="rb-big-icon">
-                      <IconSelectCells size={28} />
+                      <WordIcon name="tableSelect" />
                       <IconCaret />
                     </span>
                     <span>{t('ribbonSelect')}</span>
                   </button>
                   {dropdown === 'tableSelect' && (
                     <div data-rb-panel="" className="layout-menu table-autofit-menu">
-                      {TABLE_SELECT_ITEMS.map(([kind, label]) => (
+                      {TABLE_SELECT_ITEMS.map(([kind, label, icon]) => (
                         <button key={kind} onClick={() => pick(`table-select-${kind}`)}>
-                          <IconSelectCells size={17} />
+                          <WordIcon name={icon} size={16} />
                           <span>{t(label)}</span>
                         </button>
                       ))}
@@ -2899,13 +2812,13 @@ function RibbonInner({
                   onClick={() => runCommand('table-gridlines')}
                 >
                   <span className="rb-big-icon">
-                    <IconGridlines size={28} />
+                    <WordIcon name="tableGridlines" />
                   </span>
                   <span>{t('ribbonViewGridlines')}</span>
                 </button>
                 <button className="rb-big" onClick={() => pick('table-properties')}>
                   <span className="rb-big-icon">
-                    <IconTableProperties size={28} />
+                    <WordIcon name="tableProperties" />
                   </span>
                   <span>{t('ribbonTableProperties')}</span>
                 </button>
@@ -2924,7 +2837,7 @@ function RibbonInner({
                     }
                   >
                     <span className="rb-big-icon">
-                      <IconTableDelete size={28} />
+                      <WordIcon name="tableDelete" />
                       <IconCaret />
                     </span>
                     <span>{t('ribbonTableDeleteMenu')}</span>
@@ -2932,20 +2845,18 @@ function RibbonInner({
                   {dropdown === 'tableDelete' && (
                     <div data-rb-panel="" className="layout-menu table-autofit-menu">
                       <button onClick={() => pick('table-delete-cells')}>
-                        <IconDeleteCells size={17} />
+                        <WordIcon name="tableDeleteCells" size={16} />
                         <span>{t('ribbonDeleteCells')}</span>
                       </button>
                       {(
                         [
-                          ['ribbonDeleteColumn', IconColDelete, 'table-delete-columns'],
-                          ['ribbonDeleteRow', IconRowDelete, 'table-delete-rows'],
-                          ['ribbonDeleteTable', IconTableDelete, 'table-delete-table'],
-                        ] as Array<
-                          [StringKey, (props: { size?: number }) => ReactNode, ActionCommandId]
-                        >
-                      ).map(([label, Icon, command]) => (
+                          ['ribbonDeleteColumn', 'tableDeleteColumn', 'table-delete-columns'],
+                          ['ribbonDeleteRow', 'tableDeleteRow', 'table-delete-rows'],
+                          ['ribbonDeleteTable', 'tableDelete', 'table-delete-table'],
+                        ] as Array<[StringKey, WordIconName, ActionCommandId]>
+                      ).map(([label, icon, command]) => (
                         <button key={label} onClick={() => pick(command)}>
-                          <Icon size={17} />
+                          <WordIcon name={icon} size={16} />
                           <span>{t(label)}</span>
                         </button>
                       ))}
@@ -2954,31 +2865,31 @@ function RibbonInner({
                 </div>
                 <button className="rb-big" onClick={() => runCommand('table-insert-rows-above')}>
                   <span className="rb-big-icon">
-                    <IconRowInsertAbove size={28} />
+                    <WordIcon name="tableInsertAbove" />
                   </span>
                   <span>{t('ribbonInsertAbove')}</span>
                 </button>
                 <button className="rb-big" onClick={() => runCommand('table-insert-rows-below')}>
                   <span className="rb-big-icon">
-                    <IconRowInsertBelow size={28} />
+                    <WordIcon name="tableInsertBelow" />
                   </span>
                   <span>{t('ribbonInsertBelow')}</span>
                 </button>
                 <button className="rb-big" onClick={() => runCommand('table-insert-cols-left')}>
                   <span className="rb-big-icon">
-                    <IconColInsertLeft size={28} />
+                    <WordIcon name="tableInsertLeft" />
                   </span>
                   <span>{t('ribbonInsertLeft')}</span>
                 </button>
                 <button className="rb-big" onClick={() => runCommand('table-insert-cols-right')}>
                   <span className="rb-big-icon">
-                    <IconColInsertRight size={28} />
+                    <WordIcon name="tableInsertRight" />
                   </span>
                   <span>{t('ribbonInsertRight')}</span>
                 </button>
                 <button className="rb-big" onClick={() => runCommand('table-insert-cells')}>
                   <span className="rb-big-icon">
-                    <IconInsertCells size={28} />
+                    <WordIcon name="tableInsertCells" />
                   </span>
                   <span>{t('ribbonInsertCells')}</span>
                 </button>
@@ -2994,13 +2905,13 @@ function RibbonInner({
                   onClick={() => runCommand('table-merge-cells')}
                 >
                   <span className="rb-big-icon">
-                    <IconMergeCells size={28} />
+                    <WordIcon name="tableMerge" />
                   </span>
                   <span>{t('ribbonMergeCells')}</span>
                 </button>
                 <button className="rb-big" onClick={() => runCommand('table-split-cells')}>
                   <span className="rb-big-icon">
-                    <IconSplitCells size={28} />
+                    <WordIcon name="tableSplitCells" />
                   </span>
                   <span>{t('ribbonSplitCells')}</span>
                 </button>
@@ -3011,7 +2922,7 @@ function RibbonInner({
                   onClick={() => runCommand('table-split-table')}
                 >
                   <span className="rb-big-icon">
-                    <IconSplitTable size={28} />
+                    <WordIcon name="tableSplit" />
                   </span>
                   <span>{t('ribbonSplitTable')}</span>
                 </button>
@@ -3031,7 +2942,7 @@ function RibbonInner({
                     }
                   >
                     <span className="rb-big-icon">
-                      <IconAutoFit size={28} />
+                      <WordIcon name="tableAutoFit" />
                       <IconCaret />
                     </span>
                     <span>{t('ribbonAutoFit')}</span>
@@ -3044,7 +2955,7 @@ function RibbonInner({
                           className={tableAutoFitMode === mode ? 'active' : ''}
                           onClick={() => pick(`table-autofit-${mode}`)}
                         >
-                          <IconAutoFit size={17} />
+                          <WordIcon name="tableAutoFit" size={16} />
                           <span>{t(label)}</span>
                           <span className="table-menu-state" aria-hidden="true" />
                         </button>
@@ -3085,7 +2996,7 @@ function RibbonInner({
                     data-tip={t('ribbonDistributeRows')}
                     onClick={() => runCommand('table-distribute-rows')}
                   >
-                    <IconDistributeRows size={14} />
+                    <WordIcon name="tableDistributeRows" />
                     <span className="rb-small-label">{t('ribbonDistributeRows')}</span>
                   </button>
                   <button
@@ -3093,7 +3004,7 @@ function RibbonInner({
                     data-tip={t('ribbonDistributeColumns')}
                     onClick={() => runCommand('table-distribute-columns')}
                   >
-                    <IconDistributeColumns size={14} />
+                    <WordIcon name="tableDistributeColumns" />
                     <span className="rb-small-label">{t('ribbonDistributeColumns')}</span>
                   </button>
                 </div>
@@ -3121,7 +3032,7 @@ function RibbonInner({
                         aria-label={t(labelKey)}
                         onClick={() => runCommand('table-cell-align', `${v},${h}`)}
                       >
-                        <IconCellAlign v={v} h={h} size={16} />
+                        <WordGlyph glyph={cellAlignGlyph(v, h)} />
                       </button>
                     ))}
                   </div>
@@ -3138,7 +3049,7 @@ function RibbonInner({
                     }
                   >
                     <span className="rb-big-icon">
-                      <IconTextDirection size={28} />
+                      <WordIcon name="layoutTextDirection" />
                       <IconCaret />
                     </span>
                     <span>{t('ribbonTextDirection')}</span>
@@ -3151,7 +3062,7 @@ function RibbonInner({
                           className={(fs.cellTextDirection ?? 'lrTb') === dir ? 'active' : ''}
                           onClick={() => pick('table-text-direction', dir)}
                         >
-                          <IconTextDirection size={17} />
+                          <WordIcon name={directionIcon(labelKey)} />
                           <span>{t(labelKey)}</span>
                         </button>
                       ))}
@@ -3167,7 +3078,7 @@ function RibbonInner({
                   }}
                 >
                   <span className="rb-big-icon">
-                    <IconCellMargins size={28} />
+                    <WordIcon name="tableCellMargins" />
                   </span>
                   <span>{t('ribbonCellMarginsCmd')}</span>
                 </button>
@@ -3178,7 +3089,7 @@ function RibbonInner({
             <RibbonGroup ownItems label={t('ribbonGroupData')}>
               <div className="ribbon-group-items">
                 <RbCommand cmd="sort" look="big">
-                  <IconSort size={28} />
+                  <WordIcon name="tableSort" />
                 </RbCommand>
                 <button
                   className={tableHeader.active ? 'rb-big active' : 'rb-big'}
@@ -3187,15 +3098,15 @@ function RibbonInner({
                   onClick={() => runCommand('table-repeat-header')}
                 >
                   <span className="rb-big-icon">
-                    <IconRepeatHeader size={28} />
+                    <WordIcon name="tableRepeatHeader" />
                   </span>
                   <span>{t('ribbonRepeatHeaderRows')}</span>
                 </button>
                 <RbCommand cmd="table-convert-to-text" look="big">
-                  <IconConvert size={28} />
+                  <WordIcon name="tableToText" />
                 </RbCommand>
                 <RbCommand cmd="table-formula" look="big">
-                  <span className="rb-big-glyph">fx</span>
+                  <WordIcon name="tableFormula" />
                 </RbCommand>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupData')}</div>
@@ -3263,15 +3174,15 @@ function RibbonInner({
                   {dropdown === 'paste' && (
                     <div data-rb-panel="" className="spacing-menu paste-menu" role="menu">
                       <button role="menuitem" onClick={() => pasteAs('source')}>
-                        <IconPasteSource size={16} />
+                        <WordIcon name="pasteSource" />
                         {t('appPasteKeepSource')}
                       </button>
                       <button role="menuitem" onClick={() => pasteAs('merge')}>
-                        <IconPasteMerge size={16} />
+                        <WordIcon name="pasteMerge" />
                         {t('appPasteMergeFormat')}
                       </button>
                       <button role="menuitem" onClick={() => pasteAs('text')}>
-                        <IconPasteText size={16} />
+                        <WordIcon name="pasteText" />
                         {t('appPasteTextOnly')}
                       </button>
                       <button
@@ -3281,7 +3192,7 @@ function RibbonInner({
                           runCommand('paste-as', 'picture')
                         }}
                       >
-                        <IconPicture size={16} />
+                        <WordIcon name="picture" size={16} />
                         {t('ribbonPasteFormatPicture')}
                       </button>
                       <div className="spacing-menu-sep" />
@@ -3545,17 +3456,7 @@ function RibbonInner({
                       <IconCaret />
                     </button>
                     {dropdown === 'underline' && (
-                      <div data-rb-panel="" className="spacing-menu">
-                        <RbMenuCommand cmd="underline" onRun={() => setDropdown(null)}>
-                          {t('appUnderline')}
-                        </RbMenuCommand>
-                        <RbMenuCommand cmd="double-underline" onRun={() => setDropdown(null)}>
-                          {t('ribbonTcMarkDoubleUnderline')}
-                        </RbMenuCommand>
-                        <RbMenuCommand cmd="word-underline" onRun={() => setDropdown(null)}>
-                          {t('appScWordUnderline')}
-                        </RbMenuCommand>
-                      </div>
+                      <UnderlineMenu editor={ed} onClose={() => setDropdown(null)} />
                     )}
                   </div>
                   <RbCommand cmd="strikethrough">
@@ -3602,12 +3503,13 @@ function RibbonInner({
                           {t('ribbonHighlightColors')}
                         </div>
                         <div className="color-highlight-grid">
-                          {HIGHLIGHTS.map((h) => (
+                          {HIGHLIGHTS.map(([h, name]) => (
                             <button
                               key={h}
                               className={`color-swatch color-highlight-swatch ${fs.highlight === h ? 'selected' : ''}`}
-                              data-tip={h}
-                              aria-label={h}
+                              data-highlight={h}
+                              data-tip={t(name)}
+                              aria-label={t(name)}
                               style={{ background: HIGHLIGHT_CSS[h] }}
                               onClick={() => {
                                 setPenHighlight(h)
@@ -3675,9 +3577,11 @@ function RibbonInner({
                     </RbCommand>
                     <button
                       className={`rb-caret${dropdown === 'bulletLib' ? ' active' : ''}`}
-                      disabled={!canEdit || !!sub}
+                      disabled={!canEdit}
                       data-tip={t('ribbonBullets')}
                       aria-label={t('ribbonBullets')}
+                      aria-haspopup="menu"
+                      aria-expanded={dropdown === 'bulletLib'}
                       onClick={() => setDropdown((v) => (v === 'bulletLib' ? null : 'bulletLib'))}
                     >
                       <IconCaret />
@@ -3693,6 +3597,7 @@ function RibbonInner({
                         <div className="list-gallery-title">{t('ribbonBulletLibTitle')}</div>
                         <button
                           className={`list-gallery-card list-gallery-none${!fs.listBullet && !fs.listOrdered ? ' selected' : ''}`}
+                          disabled={listPicksOff}
                           onClick={() => pick('list-none')}
                         >
                           {t('ribbonListNone')}
@@ -3701,6 +3606,7 @@ function RibbonInner({
                           <button
                             key={i}
                             className="list-gallery-card list-gallery-glyph"
+                            disabled={listPicksOff}
                             onClick={() => pickListPreset(levels, 'bullets')}
                           >
                             {bulletPreview(levels)}
@@ -3715,6 +3621,7 @@ function RibbonInner({
                         {listLevelRow}
                         <button
                           className="list-gallery-define"
+                          disabled={listPicksOff}
                           onClick={() => pick('list-dialog', 'bullet')}
                         >
                           {t('ribbonDefineNewBullet')}…
@@ -3728,9 +3635,11 @@ function RibbonInner({
                     </RbCommand>
                     <button
                       className={`rb-caret${dropdown === 'numberLib' ? ' active' : ''}`}
-                      disabled={!canEdit || !!sub}
+                      disabled={!canEdit}
                       data-tip={t('ribbonNumbering')}
                       aria-label={t('ribbonNumbering')}
+                      aria-haspopup="menu"
+                      aria-expanded={dropdown === 'numberLib'}
                       onClick={() => setDropdown((v) => (v === 'numberLib' ? null : 'numberLib'))}
                     >
                       <IconCaret />
@@ -3746,6 +3655,7 @@ function RibbonInner({
                         <div className="list-gallery-title">{t('ribbonNumberLibTitle')}</div>
                         <button
                           className={`list-gallery-card list-gallery-none${!fs.listBullet && !fs.listOrdered ? ' selected' : ''}`}
+                          disabled={listPicksOff}
                           onClick={() => pick('list-none')}
                         >
                           {t('ribbonListNone')}
@@ -3754,6 +3664,7 @@ function RibbonInner({
                           <button
                             key={i}
                             className="list-gallery-card list-gallery-preview"
+                            disabled={listPicksOff}
                             onClick={() => pickListPreset(levels, 'numbers')}
                           >
                             {numberPreview(levels)}
@@ -3768,13 +3679,14 @@ function RibbonInner({
                         {listLevelRow}
                         <button
                           className="list-gallery-define"
+                          disabled={listPicksOff}
                           onClick={() => pick('list-dialog', 'number')}
                         >
                           {t('ribbonDefineNewNumber')}…
                         </button>
                         <button
                           className="list-gallery-define"
-                          disabled={!fs.listOrdered}
+                          disabled={listPicksOff || !fs.listOrdered}
                           onClick={() => pick('list-dialog', 'value')}
                         >
                           {t('ribbonSetNumberingValue')}…
@@ -3851,9 +3763,10 @@ function RibbonInner({
                       </span>
                     </button>
                     {dropdown === 'asianlayout' && (
-                      <div data-rb-panel="" className="layout-menu">
-                        {ASIAN_LAYOUT_ITEMS.map(([id, label]) => (
+                      <div data-rb-panel="" className="layout-menu rb-icon-menu">
+                        {ASIAN_LAYOUT_ITEMS.map(([id, label, icon]) => (
                           <RbMenuCommand key={id} cmd={id} onRun={() => setDropdown(null)}>
+                            <WordIcon name={icon} />
                             {t(label)}
                           </RbMenuCommand>
                         ))}
@@ -3974,29 +3887,13 @@ function RibbonInner({
                       </span>
                     </button>
                     {dropdown === 'borders' && (
-                      <div data-rb-panel="" className="spacing-menu borders-menu">
-                        <button onClick={() => applyHomeBorders('b')}>
-                          {t('ribbonBorderBottom')}
-                        </button>
-                        <button onClick={() => applyHomeBorders('t')}>
-                          {t('ribbonBorderTop')}
-                        </button>
-                        <button onClick={() => applyHomeBorders('l')}>
-                          {t('ribbonBorderLeft')}
-                        </button>
-                        <button onClick={() => applyHomeBorders('r')}>
-                          {t('ribbonBorderRight')}
-                        </button>
-                        <button onClick={() => applyHomeBorders(null)}>
-                          {t('ribbonNoBorders')}
-                        </button>
-                        <button
-                          // command-exempt: borders the paragraph or the selected cells, which no one command covers
-                          onClick={() => applyHomeBorders('tblr')}
-                        >
-                          {t('ribbonBorderBox')}
-                        </button>
-                      </div>
+                      <BordersMenu
+                        items={TABLE_BORDER_ITEMS}
+                        inTable={bordersCells()}
+                        gridlines={!!tableGridlines}
+                        onPick={applyHomeBorders}
+                        onClose={() => setDropdown(null)}
+                      />
                     )}
                   </div>
                 </div>
@@ -4059,7 +3956,7 @@ function RibbonInner({
                       className="style-gallery-clear"
                       onClick={() => pick('clear-formatting')}
                     >
-                      <IconClearFormat />
+                      <WordIcon name="clearFormat" />
                       {t('ribbonClearFormatting')}
                     </button>
                   </div>
@@ -4246,6 +4143,7 @@ function RibbonWithCommands(props: RibbonProps) {
     showAi,
     showMarks,
     showStylesPane,
+    showPicturePane,
     readOnlyRecommended,
     mergePreview,
     commentCount,
@@ -4263,6 +4161,7 @@ function RibbonWithCommands(props: RibbonProps) {
         showAi,
         showMarks,
         showStylesPane: !!showStylesPane,
+        showPicturePane: !!showPicturePane,
         readOnlyRecommended: !!readOnlyRecommended,
         mergePreview: !!mergePreview,
         hasComments,
@@ -4277,6 +4176,7 @@ function RibbonWithCommands(props: RibbonProps) {
       showAi,
       showMarks,
       showStylesPane,
+      showPicturePane,
       readOnlyRecommended,
       mergePreview,
       hasComments,

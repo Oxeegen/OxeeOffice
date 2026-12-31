@@ -99,20 +99,99 @@ export function sfntLineMetrics(bytes: Uint8Array): EmbeddedFontLineMetrics | nu
   }
 }
 
-/**
- * Undo the ECMA-376 17.8.1 obfuscation: the first 32 bytes are XORed with the
- * fontKey GUID's 16 bytes taken in reverse order. A missing/zero key or a part
- * that already carries an sfnt magic is returned as is.
- */
+function cmapFormat4(dv: DataView, at: number, out: Array<[number, number]>): void {
+  const segs = dv.getUint16(at + 6) / 2
+  const ends = at + 14
+  const starts = ends + 2 * segs + 2
+  const deltas = starts + 2 * segs
+  const offsets = deltas + 2 * segs
+  for (let i = 0; i < segs; i++) {
+    const end = dv.getUint16(ends + 2 * i)
+    const start = dv.getUint16(starts + 2 * i)
+    const rangeOffset = dv.getUint16(offsets + 2 * i)
+    for (let c = start; c <= end && c < 0xffff; c++) {
+      const glyph = rangeOffset
+        ? dv.getUint16(offsets + 2 * i + rangeOffset + 2 * (c - start))
+        : (c + dv.getUint16(deltas + 2 * i)) & 0xffff
+      if (!glyph) continue
+      const last = out[out.length - 1]
+      if (last && last[1] === c - 1) last[1] = c
+      else out.push([c, c])
+    }
+  }
+}
+
+/** code point ranges a face's Unicode cmap maps to a glyph (formats 4 and 12); null when unreadable */
+export function sfntCodePoints(bytes: Uint8Array): Array<[number, number]> | null {
+  if (!isSfnt(bytes)) return null
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  try {
+    let cmap = -1
+    for (let t = 0, n = dv.getUint16(4); t < n; t++) {
+      const rec = 12 + 16 * t
+      if (dv.getUint32(rec) === 0x636d6170) cmap = dv.getUint32(rec + 8)
+    }
+    if (cmap < 0) return null
+    let best = -1
+    let rank = 0
+    for (let i = 0, n = dv.getUint16(cmap + 2); i < n; i++) {
+      const rec = cmap + 4 + 8 * i
+      const platform = dv.getUint16(rec)
+      const encoding = dv.getUint16(rec + 2)
+      const at = cmap + dv.getUint32(rec + 4)
+      const format = dv.getUint16(at)
+      const unicode = platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10))
+      const r = !unicode ? 0 : format === 12 ? 2 : format === 4 ? 1 : 0
+      if (r > rank) {
+        rank = r
+        best = at
+      }
+    }
+    if (best < 0) return null
+    const out: Array<[number, number]> = []
+    if (rank === 1) cmapFormat4(dv, best, out)
+    else
+      for (let g = 0, n = dv.getUint32(best + 12); g < n; g++) {
+        const group = best + 16 + 12 * g
+        const start = dv.getUint32(group) + (dv.getUint32(group + 8) ? 0 : 1)
+        const end = dv.getUint32(group + 4)
+        if (start <= end) out.push([start, end])
+      }
+    return out
+  } catch {
+    return null
+  }
+}
+
+// A fontKey ending in zeroes can leave the sfnt signature intact and mask
+// only the first two table tags. In this ambiguous case prefer
+// the original bytes unless decoding restores a plausible directory.
+function hasSfntDirectory(bytes: Uint8Array): boolean {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const count = dv.getUint16(4)
+  const end = 12 + count * 16
+  if (!count || end > bytes.length) return false
+  for (let rec = 12; rec < end; rec += 16) {
+    for (let i = rec; i < rec + 4; i++) {
+      if (bytes[i] < 0x20 || bytes[i] > 0x7e) return false
+    }
+    if (dv.getUint32(rec + 8) + dv.getUint32(rec + 12) > bytes.length) return false
+  }
+  return true
+}
+
+/** Undo ECMA-376 17.8.1 obfuscation with the reversed fontKey GUID. */
 export function deobfuscateOdttf(bytes: Uint8Array, fontKey: string | undefined): Uint8Array {
   const hex = fontKey?.replace(/[^0-9a-f]/gi, '') ?? ''
-  if (hex.length !== 32 || /^0+$/.test(hex) || isSfnt(bytes)) return bytes
+  if (hex.length !== 32 || /^0+$/.test(hex)) return bytes
+  const hasMagic = isSfnt(bytes)
+  if (hasMagic && (!hex.endsWith('00000000') || hasSfntDirectory(bytes))) return bytes
   const key = new Uint8Array(16)
   for (let i = 0; i < 16; i++) key[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
-  const out = bytes.slice()
+  const out = new Uint8Array(bytes)
   const n = Math.min(32, out.length)
   for (let i = 0; i < n; i++) out[i] ^= key[15 - (i % 16)]
-  return out
+  return hasMagic && !hasSfntDirectory(out) ? bytes : out
 }
 
 export const FONT_TABLE_RELS_PATH = 'word/_rels/fontTable.xml.rels'
@@ -138,12 +217,14 @@ export async function readEmbeddedFonts(
       const data = deobfuscateOdttf(await file.async('uint8array'), ref.fontKey)
       if (!isSfnt(data)) continue
       const lineMetrics = sfntLineMetrics(data)
+      const codePoints = sfntCodePoints(data)
       out.push({
         family: entry.name,
         bold: slot === 'bold' || slot === 'boldItalic',
         italic: slot === 'italic' || slot === 'boldItalic',
         data,
         ...(lineMetrics ? { lineMetrics } : {}),
+        ...(codePoints ? { codePoints } : {}),
       })
     }
   }

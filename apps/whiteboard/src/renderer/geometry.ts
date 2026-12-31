@@ -78,6 +78,18 @@ export function overlaps(a: Box, b: Box): boolean {
   )
 }
 
+/** How far right `box` moves to lie `gap` clear of every box in `taken`: not at all when it does already. */
+export function stepAside(box: Box, taken: readonly Box[], gap: number): number {
+  let x = box.x
+  const inTheWay = (other: Box) =>
+    x < other.x + other.width + gap &&
+    x + box.width + gap > other.x &&
+    box.y < other.y + other.height + gap &&
+    box.y + box.height + gap > other.y
+  for (let hit = taken.find(inTheWay); hit; hit = taken.find(inTheWay)) x = hit.x + hit.width + gap
+  return x - box.x
+}
+
 export function worldPoint(screen: Point, camera: Camera): Point {
   return { x: (screen.x - camera.x) / camera.zoom, y: (screen.y - camera.y) / camera.zoom }
 }
@@ -86,6 +98,19 @@ export function zoomAt(camera: Camera, screen: Point, requested: number): Camera
   const zoom = Math.min(4, Math.max(0.1, requested))
   const world = worldPoint(screen, camera)
   return { x: screen.x - world.x * zoom, y: screen.y - world.y * zoom, zoom }
+}
+
+/**
+ * The view two fingers leave as they move from `from` to `to` on the screen: zoomed by how far
+ * apart they went, with the spot of the board that was between them still between them.
+ */
+export function pinched(camera: Camera, from: [Point, Point], to: [Point, Point]): Camera {
+  const between = ([a, b]: [Point, Point]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const apart = ([a, b]: [Point, Point]) => Math.hypot(a.x - b.x, a.y - b.y)
+  const zoom = Math.min(4, Math.max(0.1, (camera.zoom * apart(to)) / Math.max(1, apart(from))))
+  const world = worldPoint(between(from), camera)
+  const mid = between(to)
+  return { x: mid.x - world.x * zoom, y: mid.y - world.y * zoom, zoom }
 }
 
 const FIT_PAD = { x: 80, y: 55 }
@@ -133,4 +158,50 @@ export function reveal(camera: Camera, box: Box, width: number, height: number):
   const dy = shift(box.y, box.height, view.y, view.height)
   if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return camera
   return { ...camera, x: camera.x + dx * camera.zoom, y: camera.y + dy * camera.zoom }
+}
+
+/**
+ * How far a stretch of the screen from `lo` to `hi` moves to show in the `size` from `from`,
+ * `room` clear of its edges: not at all when all of it shows already, and by its start when it
+ * is longer than the room there is.
+ */
+export function panToShow(lo: number, hi: number, from: number, size: number, room: number) {
+  if (lo >= from && hi <= from + size) return 0
+  if (hi - lo > size - 2 * room || lo < from + room) return from + room - lo
+  return from + size - room - hi
+}
+
+/**
+ * The part of a stretch from `lo` to `hi` left clear by a panel docked to one `side` of it and
+ * lying over it from `from` to `to`, measured from `lo`: what lies past the panel's inner edge.
+ * All of it when the panel does not lie over it.
+ */
+export function clearSpan(lo: number, hi: number, side: 'left' | 'right', from = hi, to = hi) {
+  if (to <= lo || from >= hi || to <= from) return { from: 0, size: hi - lo }
+  return side === 'left'
+    ? { from: Math.min(to, hi) - lo, size: hi - Math.min(to, hi) }
+    : { from: 0, size: Math.max(from, lo) - lo }
+}
+
+/** the snapping grid's cell, in board units */
+const GRID_CELL = 24
+/** each wider grid keeps every fourth mark of the one under it */
+const GRID_WIDER = 4
+/** screen px between marks: under the first a grid is gone, from the second on it is drawn in full */
+const GRID_GONE = 10
+const GRID_FULL = 18
+
+/**
+ * The grid as drawn at a zoom, in screen px. Zoomed out, the marks would close up into a
+ * texture over the whole board, so the near grid fades as they do and leaves every fourth
+ * one standing: `near` drawn at `strength` (0 to 1) over `far` drawn in full.
+ */
+export function gridAt(zoom: number): { near: number; far: number; strength: number } {
+  let near = GRID_CELL * zoom
+  while (near <= GRID_GONE) near *= GRID_WIDER
+  return {
+    near,
+    far: near * GRID_WIDER,
+    strength: Math.min(1, (near - GRID_GONE) / (GRID_FULL - GRID_GONE)),
+  }
 }

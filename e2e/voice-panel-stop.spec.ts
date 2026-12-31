@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { blankBoard } from '../apps/whiteboard/src/shared/board'
+import { onePage } from '../apps/whiteboard/tests/one-page'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 /**
@@ -64,7 +64,7 @@ interface Logged {
 async function start(url: string, videoDir: string) {
   const userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-voice-panel-'))
   const source = join(userDataDir, 'plan.whiteboard')
-  await writeFile(source, JSON.stringify(blankBoard('plan')))
+  await writeFile(source, JSON.stringify(onePage([], 'plan')))
   await writeFile(
     join(userDataDir, 'voice-models.json'),
     JSON.stringify({
@@ -120,7 +120,11 @@ test.describe('voice control on a whiteboard', () => {
     ])
     const { launched, board, voice, log } = await start(model.url, 'voice-board-drag')
     try {
-      await board.getByRole('button', { name: 'Rectangle (R)' }).click()
+      await board.locator('.tools button[aria-label="Shapes"]').click()
+      await board
+        .locator('.popup-shapes')
+        .getByRole('button', { name: 'Rectangle', exact: true })
+        .click()
       await say(voice, 'Draw a rectangle')
       await expect.poll(async () => (await log('command')).length, { timeout: 30_000 }).toBe(1)
       expect((await log('command'))[0]!.actions).toMatchObject([{ tool: 'drag_screen', ok: true }])
@@ -166,7 +170,11 @@ test.describe('voice control on a whiteboard', () => {
     ])
     const { launched, board, voice, log } = await start(model.url, 'voice-board-drag-out')
     try {
-      await board.getByRole('button', { name: 'Rectangle (R)' }).click()
+      await board.locator('.tools button[aria-label="Shapes"]').click()
+      await board
+        .locator('.popup-shapes')
+        .getByRole('button', { name: 'Rectangle', exact: true })
+        .click()
       await say(voice, 'Draw a rectangle')
       await expect.poll(async () => (await log('command')).length, { timeout: 30_000 }).toBe(1)
       expect((await log('command'))[0]!.actions).toMatchObject([{ tool: 'drag_screen', ok: false }])

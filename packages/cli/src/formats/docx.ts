@@ -23,6 +23,7 @@ import {
   removePartsRefusalMessage,
   removePartsRefusalMessageFor,
   saveDocx,
+  type ChartDisplay,
   type CommentInfo,
   type CompareGranularity,
   type CompareIgnore,
@@ -59,6 +60,7 @@ import {
   type OpEntry,
 } from '../op-catalog'
 import { CliError, EXIT } from '../result'
+import { chartData, type ChartData } from './chart-data'
 import { readImageSource } from './image-source'
 import { imageSize } from './image-size'
 import { applySectionEdits, pageSetupAccess } from './docx-sections'
@@ -90,6 +92,8 @@ async function docsModules() {
     noteOps,
     tableOps,
     fieldResults,
+    docUtils,
+    exportMarkdown,
   ] = await Promise.all([
     import('@tiptap/core'),
     import('../../../../apps/docs/src/renderer/editor/extensions'),
@@ -107,6 +111,8 @@ async function docsModules() {
     import('../../../../apps/docs/src/renderer/ai/note-ops'),
     import('../../../../apps/docs/src/renderer/ai/table-ops'),
     import('../../../../apps/docs/src/renderer/editor/field-results'),
+    import('../../../../apps/docs/src/renderer/ai/doc-utils'),
+    import('../../../../apps/docs/src/renderer/export-markdown'),
   ])
   locale.setModuleLang('en')
   return {
@@ -125,6 +131,8 @@ async function docsModules() {
     noteOps,
     tableOps,
     fieldResults,
+    docUtils,
+    exportMarkdown,
   }
 }
 
@@ -285,6 +293,8 @@ export async function saveDocument(doc: OpenDocument): Promise<Uint8Array> {
     ...sectionEdits.options,
     ...(sectionHf.length > 0 ? { sectionHf } : {}),
     trailingSectPrChange: plan.trailingSectPrChange,
+    // the bytes of pictures put into the text, which the save writes as media parts
+    newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
     header: hf('header'),
     footer: hf('footer'),
     headerFirst: hf('headerFirst'),
@@ -556,9 +566,13 @@ export interface BlockSummary {
   index: number
   type: string
   level?: number
-  /** protected blocks: image, chart, field, formula … (targets for setImageProperties / edit_chart) */
+  /** protected blocks: image, chart, field, formula … (targets for setImageProperties / edit_chart); a paragraph holding only a picture is an image too */
   kind?: string
+  /** protected blocks: what the block is ("Text box", "SmartArt", "Embedded object" …) */
+  label?: string
   text: string
+  /** charts: what `edit_chart` changes (title, category labels, series names and values) */
+  chart?: ChartData
   /** native tables: grid size, merged cells and the table style, for the table ops */
   table?: ReturnType<Modules['tableOps']['describeTable']>
   /** the block-level content control this block sits in (w:sdt), when it is in one */
@@ -610,6 +624,12 @@ function plainLeafText(leaf: { type: { name: string }; attrs: Record<string, unk
   return pageBreak || colBreak || wrapBreak || mathBreak ? '' : '\n'
 }
 
+/** The text of a block that an edit can change: a protected block has none, `docs read` only shows what it says. */
+export function editableText(node: Editor['state']['doc']): string {
+  // textContent skips leaves without a leafText; read the soft breaks back in
+  return node.textBetween(0, node.content.size, '', plainLeafText)
+}
+
 /** Block list an agent targets ops at: index, node type, heading level, text (clipped to `maxChars`). */
 export function describeDocument(
   doc: OpenDocument,
@@ -621,16 +641,24 @@ export function describeDocument(
   const [start, end] = range ?? [0, root.childCount - 1]
   for (let i = start; i <= Math.min(end, root.childCount - 1); i++) {
     const node = root.child(i)
-    // textContent skips leaves without a leafText; read the soft breaks back in
     const { text, truncated } = clipText(
-      node.textBetween(0, node.content.size, '', plainLeafText),
+      node.type.name === 'docProtected' ? protectedText(node.attrs) : editableText(node),
       maxChars,
     )
+    const chart = node.attrs.chartDisplay as ChartDisplay | null | undefined
     out.push({
       index: i,
       type: node.type.name.replace(/^doc/, '').toLowerCase(),
       ...(typeof node.attrs.level === 'number' ? { level: node.attrs.level } : {}),
-      ...(node.type.name === 'docProtected' ? { kind: protectedKind(node.attrs) } : {}),
+      ...(node.type.name === 'docProtected'
+        ? {
+            kind: protectedKind(node.attrs),
+            ...(node.attrs.label ? { label: String(node.attrs.label) } : {}),
+          }
+        : doc.mods.docUtils.isPictureParagraph(node)
+          ? { kind: 'image' }
+          : {}),
+      ...(chart ? { chart: chartData(chart, maxChars === Infinity) } : {}),
       ...(node.type.name === 'docTable' ? { table: doc.mods.tableOps.describeTable(node) } : {}),
       ...(contentControlOf(doc, node) ? { contentControl: contentControlOf(doc, node)! } : {}),
       ...(contentControlsOf(doc, node).length > 0
@@ -699,6 +727,17 @@ function protectedKind(attrs: Record<string, unknown>): string {
   return typeof attrs.blockType === 'string' ? attrs.blockType : 'protected'
 }
 
+/**
+ * What a protected block says: a text box, a caption or a diagram keeps its words in
+ * attributes, not in the editor's text, and an equation reads as LaTeX where it has one.
+ */
+function protectedText(attrs: Record<string, unknown>): string {
+  const formula = attrs.formulaDisplay as { tokens?: string[]; latex?: string } | null | undefined
+  if (formula?.latex) return formula.latex
+  if (formula?.tokens?.length) return formula.tokens.join(' ')
+  return typeof attrs.previewText === 'string' ? attrs.previewText.trim() : ''
+}
+
 export function blockRangeHtml(doc: OpenDocument, start: number, end: number): string {
   return doc.mods.protocol.serializeRangeToHtml(doc.editor, start, end)
 }
@@ -724,8 +763,14 @@ export function documentHtml(doc: OpenDocument): ExportHtml {
   const skipped = { images: 0, fields: 0 }
   let formulasAsText = 0
   let runStart = -1
+  // without a mapper the serializer writes the model's `doc:B.I` picture refs, dead links in a file
+  const image = () => {
+    skipped.images++
+    return null
+  }
   const flush = (end: number) => {
-    if (runStart >= 0) parts.push(blockRangeHtml(doc, runStart, end))
+    if (runStart >= 0)
+      parts.push(doc.mods.protocol.serializeRangeToHtml(doc.editor, runStart, end, null, image))
     runStart = -1
   }
   top.forEach((node, _offset, index) => {
@@ -753,8 +798,11 @@ export function documentHtml(doc: OpenDocument): ExportHtml {
     }
   })
   flush(top.childCount - 1)
-  const html = parts
-    .join('\n')
+  const html = doc.mods.exportMarkdown
+    .withFootnotes(parts.join('\n'), {
+      footnote: doc.side.footnotes,
+      endnote: doc.side.endnotes,
+    })
     // the protocol escapes & < > in formula text but not quotes, which would end the attribute
     .replace(
       /<formula>([\s\S]*?)<\/formula>/g,
@@ -1508,7 +1556,13 @@ export interface HeaderFooterSectionState {
   footerFirst: string | null
   headerEven: string | null
   footerEven: string | null
+  readOnly?: HeaderFooterReadOnly
 }
+
+/** per slot, the text of its text boxes and bound controls: shown, never set by set_header_footer */
+export type HeaderFooterReadOnly = Partial<
+  Record<'header' | 'footer' | 'headerFirst' | 'footerFirst' | 'headerEven' | 'footerEven', string>
+>
 
 export interface HeaderFooterState {
   header: string
@@ -1520,6 +1574,7 @@ export interface HeaderFooterState {
   titlePg: boolean
   evenOddHf: boolean
   multiSection: boolean
+  readOnly?: HeaderFooterReadOnly
   /**
    * Per-section text, indexed the way set_header_footer{section} addresses sections
    * (0-based, the order `docs read --sections` lists). An edit that targeted one
@@ -1629,6 +1684,33 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
     return v ? doc.mods.hfText.hfEditText(v) : ''
   }
   const sections = readSections(doc.parsed)
+  const readOnlyOf = (
+    values: Array<[keyof HeaderFooterReadOnly, HeaderFooter | null | undefined]>,
+  ): { readOnly?: HeaderFooterReadOnly } => {
+    const readOnly: HeaderFooterReadOnly = {}
+    for (const [slot, value] of values) {
+      const text = value ? doc.mods.hfText.hfShownOnlyText(value) : ''
+      if (text) readOnly[slot] = text
+    }
+    return Object.keys(readOnly).length > 0 ? { readOnly } : {}
+  }
+  const slots = (first: boolean, pick: (slot: HfSlot) => HeaderFooter | null | undefined) =>
+    readOnlyOf([
+      ['header', pick('header')],
+      ['footer', pick('footer')],
+      ['headerFirst', first ? pick('headerFirst') : null],
+      ['footerFirst', first ? pick('footerFirst') : null],
+      ['headerEven', side.evenOddHf ? pick('headerEven') : null],
+      ['footerEven', side.evenOddHf ? pick('footerEven') : null],
+    ])
+  const VIEW: Record<HfSlot, ['header' | 'footer', HfView]> = {
+    header: ['header', 'default'],
+    footer: ['footer', 'default'],
+    headerFirst: ['header', 'first'],
+    footerFirst: ['footer', 'first'],
+    headerEven: ['header', 'even'],
+    footerEven: ['footer', 'even'],
+  }
   return {
     header: textOf('header'),
     footer: textOf('footer'),
@@ -1639,6 +1721,7 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
     titlePg: side.titlePg,
     evenOddHf: side.evenOddHf,
     multiSection: sections.length > 1,
+    ...slots(side.titlePg, (slot) => side.hf[slot]),
     sections: sections.map((section, index) => ({
       index,
       firstBlock: section.firstBlockIndex,
@@ -1649,6 +1732,7 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
       footerFirst: section.titlePg ? sectionHfText(doc, sections, index, 'footer', 'first') : null,
       headerEven: side.evenOddHf ? sectionHfText(doc, sections, index, 'header', 'even') : null,
       footerEven: side.evenOddHf ? sectionHfText(doc, sections, index, 'footer', 'even') : null,
+      ...slots(section.titlePg, (slot) => resolveSectionHf(doc, sections, index, ...VIEW[slot])),
     })),
     watermark: watermarkState(doc),
   }
@@ -2016,9 +2100,9 @@ const CONTENT_NOTES: Record<(typeof CONTENT_OPS)[number], string> = {
   insert_chart:
     'native Word chart; values per series match the categories; appended when afterBlockIndex is omitted',
   edit_chart:
-    'change the data of a chart block (`genoffice docs read` lists blocks with kind "chart"); counts must match the original, null keeps a position',
+    'change the data of a chart block (`genoffice docs read` lists blocks with kind "chart" and their data; `--full` for long ones); counts must match the original, null keeps a position',
   set_header_footer:
-    'plain text, \\n between lines, {PAGE} / {NUMPAGES} become page-number fields, "" clears; view first/even switches the different-first-page / odd-even setting on; section picks one section (0-based, `genoffice docs read --sections`; omitted = the trailing section); `genoffice docs read --header-footer` shows the text of every section',
+    'plain text, \\n between lines, {PAGE} / {NUMPAGES} become page-number fields, "" clears; pictures, text boxes, data-bound controls and table rows are not part of the text and stay as they are (`genoffice docs read --header-footer` returns text-box and bound-control text under readOnly; it cannot be set here); view first/even switches the different-first-page / odd-even setting on; section picks one section (0-based, `genoffice docs read --sections`; omitted = the trailing section); `genoffice docs read --header-footer` shows the text of every section',
   set_page_setup:
     'paper (A3/A4/A5/B5/Letter/Legal/Tabloid) or width/height, orientation, margins {top,right,bottom,left,header,footer,gutter}, columns {count,spacing}, titlePg, pageNumberStart/pageNumberFormat; lengths as "2.54cm" / "1in" / "72pt" or twips; section or blockIndex picks one section, neither = all; `genoffice docs read --sections` lists them',
   insert_section_break:

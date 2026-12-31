@@ -12,7 +12,7 @@ import { OXEEGEN_STT_MODEL, OXEEGEN_TTS_MODEL } from '../../../../shared/oxeegen
 import type { VoiceUiStrings } from './strings-voice-ui'
 
 const en = (title: string): Partial<VoiceUiStrings> => {
-  const custom = `or set up another provider under Settings \u203a General \u203a ${title}.`
+  const custom = `or set up another provider under Settings \u203a Voice \u203a ${title}.`
   return {
     fastNotReady: `The fast model is not set up. Add your Oxeegen API key under Settings \u203a AI Model, ${custom}`,
     asrNotReady: `Speech recognition is not set up, so only typed commands work. Add your Oxeegen API key under Settings \u203a AI Model, ${custom}`,
@@ -26,7 +26,7 @@ const en = (title: string): Partial<VoiceUiStrings> => {
 }
 
 const fr = (title: string): Partial<VoiceUiStrings> => {
-  const custom = `ou configurez un autre fournisseur dans Param\u00e8tres \u203a G\u00e9n\u00e9ral \u203a ${title}.`
+  const custom = `ou configurez un autre fournisseur dans Param\u00e8tres \u203a Voix \u203a ${title}.`
   const key = 'Ajoutez votre cl\u00e9 API Oxeegen dans Param\u00e8tres \u203a Mod\u00e8le IA,'
   return {
     fastNotReady: `Le mod\u00e8le rapide n\u2019est pas configur\u00e9. ${key} ${custom}`,

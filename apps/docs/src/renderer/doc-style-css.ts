@@ -27,6 +27,7 @@ import {
   fontBoxCss,
   autoSpacingPt,
   spaceBeforeProp,
+  STYLE_SPACE_VAR,
   scaledLatinLineFactor,
 } from './line-metrics'
 import {
@@ -142,6 +143,9 @@ const CELL_BLOCK = '.doc-table :is(td, th, .cell-clip, .cell-vert) > '
 const CELL_FIRST = ':nth-child(1 of :not(.doc-cell-boxes))'
 const CELL_LAST = ':nth-last-child(1 of :not(.doc-cell-boxes))'
 
+/** what draws document text: the canvas, the preview sheets, the hidden row that measures notes */
+const DOC_ROOTS = '.page-wrap, .note-measure, .doc-page, .pv-page'
+
 /**
  * CSS for the document theme (Design ▸ Themes / Fonts / Colors). Kept separate from
  * docStyleCss so the page reflects a theme pick immediately instead of only after
@@ -165,10 +169,8 @@ export function docThemeCss(
       `.doc-page, .pv-page, .page-wrap > .page-hf { font-family:${cssFontFamily(fonts.minor)} }`,
     )
     // .page-wrap too: header/footer areas are .doc-page siblings inside it
-    rules.push(
-      `.page-wrap, .doc-page, .pv-page { --doc-latin-chain:${docLatinChainCss(fonts.minor)} }`,
-    )
-    rules.push(`.page-wrap, .doc-page, .pv-page { ${docLatinBoxCss(fonts.minor).join(';')} }`)
+    rules.push(`${DOC_ROOTS} { --doc-latin-chain:${docLatinChainCss(fonts.minor)} }`)
+    rules.push(`${DOC_ROOTS} { ${docLatinBoxCss(fonts.minor).join(';')} }`)
   }
   // No blanket heading rule: Word gives a heading the theme major face only
   // through an asciiTheme/hAnsiTheme reference in its style chain, which
@@ -546,7 +548,7 @@ export function docStyleCss(
     kernsIn(docKernHalf, docSizeHalf, docFace, docOtf, normal?.bold, normal?.italic) === true
   // styles.css defaults document text to font-kerning:none (Word kerns only under w:kern)
   if (docKerns) {
-    rules.push('.page-wrap, .doc-page, .pv-page { font-kerning:normal }')
+    rules.push(`${DOC_ROOTS} { font-kerning:normal }`)
   }
   // settings.xml w:autoHyphenation: Word breaks words at line ends document-wide,
   // except paragraphs opted out via w:suppressAutoHyphens (pPrDefault/Normal decide
@@ -589,9 +591,7 @@ export function docStyleCss(
   // the .doc-autospace-pad margins); .page-wrap/.pv-page reach the hf strips
   // and preview clones outside .doc-page
   if (docAutospaceOff(parsed)) {
-    rules.push(
-      '.page-wrap, .doc-page, .pv-page { text-autospace:no-autospace; --doc-autospace-pad:0 }',
-    )
+    rules.push(`${DOC_ROOTS} { text-autospace:no-autospace; --doc-autospace-pad:0 }`)
   }
   {
     const decls: string[] = []
@@ -668,23 +668,21 @@ export function docStyleCss(
     decls.push(`--doc-grid-strut-tail:${baseFamily}`)
     // inherited ascii chain for eastAsia-only runs (cssEaOnlyFontFamily);
     // .page-wrap too: header/footer areas are .doc-page siblings inside it
-    rules.push(
-      `.page-wrap, .doc-page, .pv-page { --doc-latin-chain:${docLatinChainCss(baseLatin)} }`,
-    )
-    rules.push(`.page-wrap, .doc-page, .pv-page { ${docLatinBoxCss(baseLatin).join(';')} }`)
+    rules.push(`${DOC_ROOTS} { --doc-latin-chain:${docLatinChainCss(baseLatin)} }`)
+    rules.push(`${DOC_ROOTS} { ${docLatinBoxCss(baseLatin).join(';')} }`)
     // no size anywhere (HWP exports): Word's built-in default is 10pt, not the editor's 11pt
     const sizeHalf = normal?.sizeHalfPoints ?? dd?.sizeHalfPoints ?? 20
     if (sizeHalf) {
       decls.push(`font-size:${sizeHalf / 2}pt`)
       // rule runs without w:sz size their line by this; .page-wrap too — the
       // first-page header/footer strips are .doc-page siblings
-      rules.push(`.page-wrap, .doc-page, .pv-page { --doc-base-fs:${sizeHalf / 2}pt }`)
+      rules.push(`${DOC_ROOTS} { --doc-base-fs:${sizeHalf / 2}pt }`)
       // Header/footer strips (.page-hf) resolve their default run size through
       // this var: Word's Header/Footer styles are based on Normal, so runs
       // without their own w:sz take the document default (a 12pt default wraps
       // a long header line one line earlier than the old 10.5pt guess).
       // .page-wrap too — the canvas strips are .doc-page siblings.
-      rules.push(`.page-wrap, .doc-page, .pv-page { --hf-default-fs:${sizeHalf / 2}pt }`)
+      rules.push(`${DOC_ROOTS} { --hf-default-fs:${sizeHalf / 2}pt }`)
     }
     const color = normal?.color ?? dd?.color
     // auto = the paper ink the page already uses
@@ -773,8 +771,15 @@ export function docStyleCss(
       `${SB}:${cssGridSpacingPt(beforePt)}`,
       `margin-bottom:${cssGridSpacingPt(afterPt)}`,
     ]
+    // what a paragraph that turns auto spacing off without a literal falls back to
+    const literalDecls = [
+      `${STYLE_SPACE_VAR.before}:${cssGridSpacingPt((normal?.spaceBeforeTwips ?? dd?.spaceBeforeTwips ?? 0) / 20)}`,
+      `${STYLE_SPACE_VAR.after}:${cssGridSpacingPt((normal?.spaceAfterTwips ?? dd?.spaceAfterTwips ?? 0) / 20)}`,
+    ]
     const blockDecls = [...spacingDecls, `line-height:${lh ?? cssGridLineBase()}`]
     rules.push(`${blockSel} { ${blockDecls.join(';')} }`)
+    // .doc-textbox-stray: an anchor paragraph's own line copies its paragraph's spacing declarations
+    rules.push(`${blockSel}, .doc-page .doc-textbox-stray { ${literalDecls.join(';')} }`)
     // a picture or chart paragraph spaces like any paragraph; the static 8pt
     // chip margin put every in-flow picture 8pt too low in documents whose
     // default after-spacing is 0 (their strut and line-height stay untouched)
@@ -1256,12 +1261,18 @@ export function docStyleCss(
       d.spaceBeforeTwips ?? (offNormalChain ? (dd?.spaceBeforeTwips ?? 0) : undefined)
     if (beforeAuto) decls.push(`${SB}:${cssGridSpacingPt(autoPt)}`)
     else if (beforeTwips !== undefined) decls.push(`${SB}:${cssGridSpacingPt(beforeTwips / 20)}`)
+    // what a paragraph of this style falls back to when it turns auto spacing off
+    const literalDecls: string[] = []
+    if (beforeTwips !== undefined)
+      literalDecls.push(`${STYLE_SPACE_VAR.before}:${cssGridSpacingPt(beforeTwips / 20)}`)
     const afterAuto = d.spaceAfterAuto ?? dd?.spaceAfterAuto
     const afterTwips =
       d.spaceAfterTwips ?? (offNormalChain ? (dd?.spaceAfterTwips ?? 0) : undefined)
     if (afterAuto) decls.push(`margin-bottom:${cssGridSpacingPt(autoPt)}`)
     else if (afterTwips !== undefined)
       decls.push(`margin-bottom:${cssGridSpacingPt(afterTwips / 20)}`)
+    if (afterTwips !== undefined)
+      literalDecls.push(`${STYLE_SPACE_VAR.after}:${cssGridSpacingPt(afterTwips / 20)}`)
     // inside the flow-root holder a stray line's space after cannot collapse with the next space before
     if (!afterAuto && afterTwips && !d.contextualSpacing) {
       const id = CSS.escape(info.styleId)
@@ -1325,6 +1336,11 @@ export function docStyleCss(
     if (info.headingLevel && info.headingLevel >= 4 && !d.italic) decls.push('font-style:normal')
     if (decls.length > 0) {
       rules.push(`.doc-page [data-style="${CSS.escape(info.styleId)}"] { ${decls.join(';')} }`)
+    }
+    if (literalDecls.length > 0) {
+      rules.push(
+        `.doc-page [data-style="${CSS.escape(info.styleId)}"] { ${literalDecls.join(';')} }`,
+      )
     }
     {
       const cell = cellPadResetDecls(d, parsed.docDefaults?.borderSides)

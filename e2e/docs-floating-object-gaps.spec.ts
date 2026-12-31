@@ -5,7 +5,7 @@
  * Text on a picture in a line of text, and Scale and the preset places in
  * Size and Position. Each is checked on the page and in the saved file.
  */
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Locator } from '@playwright/test'
 import JSZip from 'jszip'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -72,7 +72,7 @@ const ready = (page: Page) =>
     { timeout: 30_000 },
   )
 
-const PICTURES = '.doc-page[contenteditable="true"] img'
+const PICTURES = '.doc-page[contenteditable="true"] img:not(.ProseMirror-separator)'
 
 /** opens the right-click menu of the nth picture and runs one of its items */
 async function pictureItem(page: Page, nth: number, label: RegExp) {
@@ -83,6 +83,10 @@ async function pictureItem(page: Page, nth: number, label: RegExp) {
   await expect(item).toBeEnabled()
   await item.click()
 }
+
+/** a control works on the tab that shows it */
+const showDialogTab = (dialog: Locator, name: string) =>
+  dialog.getByRole('tab', { name, exact: true }).click()
 
 test('a picture in a line of text is described; Size and Position scales a picture and puts it at a preset place', async () => {
   test.setTimeout(180_000)
@@ -158,6 +162,7 @@ test('a picture in a line of text is described; Size and Position scales a pictu
     await expect(scaleW).toHaveValue('250')
     // a preset place: against the right margin, at the bottom of the text area
     await expect(size.locator('input[name="place"][value="offset"]')).toBeChecked()
+    await showDialogTab(size, 'Position')
     await size.locator('input[name="place"][value="preset"]').check()
     await size.locator('select[name="presetH"]').selectOption('right')
     await size.locator('select[name="presetV"]').selectOption('bottom')
@@ -412,9 +417,7 @@ test('Align is on the Shape Format and Picture Format tabs; a dragged group foll
       .locator('.ctx-menu .ctx-item', { hasText: /^Paste/ })
       .first()
       .click()
-    await expect
-      .poll(() => page.locator('.doc-page[contenteditable="true"] img').count())
-      .toBeGreaterThanOrEqual(2)
+    await expect.poll(() => page.locator(PICTURES).count()).toBeGreaterThanOrEqual(2)
   } finally {
     await closeAndSaveVideo(launched, 'docs-floating-object-gaps')
     rmSync(dir, { recursive: true, force: true })

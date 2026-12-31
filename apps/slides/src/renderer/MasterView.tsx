@@ -13,10 +13,11 @@ import { TextEditOverlay } from './TextEditOverlay'
 import { armColorInput } from './color-input'
 import { ContextMenu, type CtxItem } from './components/ContextMenu'
 import { ShapeGalleryContent } from './components/ShapeGalleryPopover'
+import { Sg } from './components/ribbon-glyphs'
 import { IconPageSize, IconShapes, IconTextBox } from './components/icons'
 import { CompressPicturesDialog } from './components/RibbonPictureMenus'
 import { takesCompress } from './picture-format-actions'
-import { defaultShapeStyle } from './default-shape'
+import { defaultShapeStyle, shapeTextStart } from './default-shape'
 import { isLineDrawKind, type DrawRect } from './draw-shape'
 import { textBoxInsertSpec } from './textbox-insert'
 import type {
@@ -33,6 +34,7 @@ import { guideMenuItems } from './context-menu-items'
 import { newGuidePosition } from './use-grid-guides'
 import { t, type StringKey } from './i18n/locale'
 import { setImageSource } from './image-loader'
+import { isModalOpen } from './modal-open'
 import { HANDOUT_PICKS, handoutSlideBoxes, type HandoutPick } from '../shared/handout-page'
 
 interface Props {
@@ -65,6 +67,12 @@ export const masterFitWidth = (view: MasterViewKind): number => (view === 'slide
 
 /** PowerPoint's order in View > Master Views */
 const MASTER_VIEWS: readonly MasterViewKind[] = ['slide', 'handout', 'notes']
+
+const MASTER_GLYPH = {
+  slide: 'slideMaster',
+  handout: 'handoutMaster',
+  notes: 'notesMaster',
+} as const
 
 const TITLE: Record<MasterViewKind, StringKey> = {
   slide: 'appMasterTitle',
@@ -365,7 +373,7 @@ export function MasterView({
           ? { stroke: { color: '#000000', widthPt: 1 } }
           : kind === 'textbox'
             ? { bodyPr: box!.bodyPr }
-            : defaultShapeStyle()),
+            : { ...defaultShapeStyle(), ...shapeTextStart() }),
       })
       if (!r) return
       applyCurrent(r.slide)
@@ -388,7 +396,7 @@ export function MasterView({
   // Delete/Backspace deletes selected elements (not intercepted while editing)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (editing || !selectedIds.length) return
+      if (editing || !selectedIds.length || isModalOpen() || e.defaultPrevented) return
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable))
         return
@@ -500,6 +508,9 @@ export function MasterView({
                       if (kind !== view) onSwitch(kind)
                     }}
                   >
+                    <span className="rb-menu-glyph" aria-hidden="true">
+                      <Sg name={MASTER_GLYPH[kind]} size={16} />
+                    </span>
                     {t(TITLE[kind])}
                   </button>
                 ))}

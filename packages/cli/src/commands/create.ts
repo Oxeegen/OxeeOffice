@@ -2,7 +2,7 @@ import { fontsDetail } from '../formats/font-menu'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { flagBool, flagString } from '../args'
-import { assertAllowed, resolveInput, resolveOutput, writeOutput } from '../fs'
+import { assertAllowed, readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
 import { applyOps, blankDeck, inlineLocalFiles, parseOps, saveDeck } from '../formats/pptx'
 import {
   auditDeckBytes,
@@ -215,14 +215,16 @@ async function createWhiteboard(
   ctx: CommandContext,
   output: string,
 ): Promise<{ text: string; objects: number; detail: CommandResult['detail'] }> {
-  const { blankBoard, parseBoardOps, runBoardOps, saveBoard } =
+  const { blankBoard, parseBoardOps, runBoardOps, saveBoard, withOpFiles } =
     await import('../formats/whiteboard')
   const title = (flagString(args, 'title') ?? basename(output, extname(output))).slice(0, 200)
   let board = blankBoard(title)
   const detail: Record<string, unknown> = { title }
   if (flagString(args, 'ops') !== undefined) {
     const { text, source } = readOpsInput(args, ctx)
-    const ops = parseBoardOps(text, source)
+    const ops = withOpFiles(parseBoardOps(text, source), (given) =>
+      readInput(resolveInput(given, ctx)),
+    )
     const batch = runBoardOps(board, ops, 'atomic')
     const first = batch.failures[0]
     if (first) {
@@ -236,7 +238,9 @@ async function createWhiteboard(
     board = batch.board
     detail.applied = batch.applied.map((a) => `${a.index}: ${a.op} ${a.ids.join(' ')}`)
   }
-  return { text: saveBoard(board), objects: board.shapes.length, detail }
+  const objects = board.pages.reduce((sum, page) => sum + page.shapes.length, 0)
+  if (board.pages.length > 1) detail.pages = board.pages.length
+  return { text: saveBoard(board), objects, detail }
 }
 
 async function createPptx(

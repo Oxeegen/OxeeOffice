@@ -17,13 +17,23 @@ export interface FileTableRegistration {
 const INVALID_NAME_CHAR = /[^\p{L}\p{N}_.]/gu
 const CELL_LIKE = /^(\$?[A-Za-z]{1,3}\$?[0-9]+|[rR]\d+[cC]\d+|\d+)$/
 
+/// A cut inside a surrogate pair moves one unit back, so no lone surrogate is left.
+export function cutUtf16Units(text: string, end: number): number {
+  if (end <= 0 || end >= text.length) return end
+  const high = text.charCodeAt(end - 1)
+  const low = text.charCodeAt(end)
+  if (high < 0xd800 || high > 0xdbff || low < 0xdc00 || low > 0xdfff) return end
+  return end - 1
+}
+
 /// Excel table-name rules (letter/underscore start, no spaces, not a cell
 /// address, 255 chars) applied to a file displayName so Univer accepts it.
 export function sanitizeTableName(raw: string): string {
-  let name = raw.trim().replace(INVALID_NAME_CHAR, '_').slice(0, 255)
+  let name = raw.trim().replace(INVALID_NAME_CHAR, '_')
+  name = name.slice(0, cutUtf16Units(name, 255))
   if (name.length === 0) return ''
   if (!/^[\p{L}_]/u.test(name) || CELL_LIKE.test(name)) name = `_${name}`
-  return name.slice(0, 255)
+  return name.slice(0, cutUtf16Units(name, 255))
 }
 
 export function fileTableId(sheetId: string, tableIndex: number): string {
@@ -52,7 +62,8 @@ export function planFileTableRegistrations(
       if (base.length === 0) base = `Table${++fallback}`
       let candidate = base
       for (let suffix = 2; taken.has(candidate.toLowerCase()); suffix += 1) {
-        candidate = `${base.slice(0, 255 - `_${suffix}`.length)}_${suffix}`
+        const tail = `_${suffix}`
+        candidate = `${base.slice(0, cutUtf16Units(base, 255 - tail.length))}${tail}`
       }
       taken.add(candidate.toLowerCase())
       const totals = table.totalsRowCount ?? 0

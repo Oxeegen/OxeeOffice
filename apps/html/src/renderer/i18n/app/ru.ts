@@ -164,7 +164,9 @@ export const ru = {
   imageResetSize: 'Сбросить размер',
   imageCutoutTolerance: 'Допуск',
   imageCutoutHint:
-    'Цвет фона автоматически определяется по краям изображения; чем больше допуск, тем больше похожих цветов удаляется. В этом предварительном просмотре удалено около {pct}% пикселей.',
+    'Цвет фона автоматически определяется по краям изображения; чем больше допуск, тем больше похожих цветов удаляется.',
+  imageCutoutRemoved: ' В этом предварительном просмотре удалено около {pct}% пикселей.',
+  imageCutoutAlmostAll: 'Будет удалено почти всё изображение; уменьшите допуск.',
   imageCropHint:
     'Перетащите маркеры или переместите рамку, чтобы выбрать сохраняемую область; Enter — применить, Esc — отмена',
   imageApply: 'Применить',
@@ -180,4 +182,15 @@ export const ru = {
   presentNewTab: 'Новая вкладка',
   base64Badge: '[данные Base64 · {size}]',
   base64Tooltip: 'Данные Base64 (около {size})',
+  startTitle: 'Начните самостоятельно',
+  startBlank: 'Пустая страница',
+  startBlankHint: 'Создайте с нуля',
+  startPasteHtml: 'Вставить HTML',
+  startPasteHtmlHint: 'Превратите скопированный код в страницу',
+  startOpenFile: 'Открыть файл',
+  startOpenFileHint: 'Продолжите работу с готовым файлом',
+  startPasteEmpty: 'Сначала скопируйте HTML-код, затем нажмите «Вставить HTML»',
+  canvasAwaitAnswer: 'ИИ ждёт ваших ответов',
+  canvasAwaitConfirm: 'План ждёт вашего подтверждения',
+  canvasWriting: 'Создание страницы',
 } satisfies Record<keyof typeof zh, string>

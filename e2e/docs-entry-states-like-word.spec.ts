@@ -113,7 +113,8 @@ const selectionMovedByRightPress = (page: Page) =>
 const cell = (page: Page, index: number) => page.locator('.doc-page .doc-table td').nth(index)
 const plain = (page: Page) =>
   page.locator('.doc-page p', { hasText: 'Plain paragraph here' }).first()
-const picture = (page: Page) => page.locator('.doc-page[contenteditable="true"] img').first()
+const picture = (page: Page) =>
+  page.locator('.doc-page[contenteditable="true"] img:not(.ProseMirror-separator)').first()
 
 const ASIAN = ['Format', 'Asian Layout']
 /** each item with whether Word has it live: caret in body, text selected, caret in a cell, cells selected, picture selected */
@@ -193,15 +194,12 @@ test('the menu bar greys what Word greys at a caret, on a selection, in a table,
     // a footnote makes View > Footnotes live, a chart Edit > Select Data
     await caretAtEnd(page, 'Tail')
     await clickMenu(app, ['Insert', 'Chart', 'Bar'])
-    const chart = page.locator('.modal-chart')
-    await chart.locator('.modal-actions .btn-primary').click()
-    await expect(chart).toBeHidden()
     await expect(page.locator('.doc-page .doc-chart-canvas')).toHaveCount(1)
     await plain(page).click()
     await expect.poll(() => enabledOf(app, [['Edit', 'Select Data…']])).toEqual([true])
-    // from the text it selects the chart, whose data then shows
+    // from the text it selects the chart and opens its data
     await clickMenu(app, ['Edit', 'Select Data…'])
-    await expect(page.locator('.doc-page .doc-chart-data')).toBeVisible()
+    await expect(page.locator('.chart-data-pop')).toBeVisible()
     await caretAtEnd(page, 'Plain paragraph here')
     await page.evaluate(() =>
       (

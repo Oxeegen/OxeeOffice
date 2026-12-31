@@ -3,7 +3,7 @@
  * from text and the frame its offset measures from in Size and Position; the
  * picture stays where it is and the saved file says all three (genoffice#3193).
  */
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Locator } from '@playwright/test'
 import JSZip from 'jszip'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +12,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 import { docxWith, para, pictureRun, saveFromMenu } from './docs-objects-fixture'
 
 const EMU = 9525
-const PICTURE = '.doc-page[contenteditable="true"] img'
+const PICTURE = '.doc-page[contenteditable="true"] img:not(.ProseMirror-separator)'
 const FILLER = 'Text that runs beside the picture and on below it. '.repeat(8)
 
 const ready = (page: Page) =>
@@ -41,6 +41,10 @@ const wrapOf = (page: Page): Promise<string | null> =>
     })
     return wrap
   })
+
+/** a control works on the tab that shows it */
+const showTab = (dialog: Locator, name: string) =>
+  dialog.getByRole('tab', { name, exact: true }).click()
 
 test('a picture is wrapped tight, kept clear of the text and measured from the page', async () => {
   test.setTimeout(180_000)
@@ -71,11 +75,13 @@ test('a picture is wrapped tight, kept clear of the text and measured from the p
     await img.click()
     await expect(page.locator('.ribbon-tab.active')).toHaveText('Picture Format')
     await control(page, 'Wrap Text').click()
-    await expect(panel(page).locator('button.active')).toHaveText('Square · picture left')
-    await panel(page).locator('button', { hasText: 'Tight · picture left' }).click()
+    await expect(panel(page).locator('button.active')).toHaveText('Square')
+    await panel(page)
+      .locator('button', { hasText: /^Tight$/ })
+      .click()
     await expect.poll(() => wrapOf(page)).toBe('tight-left')
     await control(page, 'Wrap Text').click()
-    await expect(panel(page).locator('button.active')).toHaveText('Tight · picture left')
+    await expect(panel(page).locator('button.active')).toHaveText('Tight')
     await page.keyboard.press('Escape')
 
     await img.click({ button: 'right' })
@@ -86,6 +92,7 @@ test('a picture is wrapped tight, kept clear of the text and measured from the p
     // tight keeps the text away at the side it stands on, as in Word
     await expect(dialog.getByLabel(/^Distance from text: /)).toHaveCount(1)
     const gap = dialog.getByLabel('Distance from text: Right', { exact: true })
+    await showTab(dialog, 'Wrap Text')
     await gap.fill('18pt')
     await gap.blur()
     // a float beside the text starts at its anchor line: its vertical frame stays
@@ -94,6 +101,7 @@ test('a picture is wrapped tight, kept clear of the text and measured from the p
     await expect(frame).toHaveValue('column')
     const horizontal = dialog.locator('input[aria-label="Horizontal"]')
     const columnText = await horizontal.inputValue()
+    await showTab(dialog, 'Position')
     await frame.selectOption('page')
     await expect(horizontal).not.toHaveValue(columnText)
     await page.screenshot({ path: test.info().outputPath('size-position-frames.png') })

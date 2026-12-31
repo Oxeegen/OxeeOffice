@@ -89,6 +89,9 @@ pub enum SidecarError {
     InvalidRequest(String),
     Io(String),
     Workbook(String),
+    /// The workbook is encrypted, and the request had no password or a wrong
+    /// one. Kept apart from a failure so the host can ask for it.
+    Password(&'static str),
     /// A cancel that landed after the request was already executing. Kept
     /// apart from a failure so the host can tell an abandoned open from a
     /// workbook it could not read.
@@ -101,6 +104,7 @@ impl std::fmt::Display for SidecarError {
             Self::InvalidRequest(message) | Self::Io(message) | Self::Workbook(message) => {
                 formatter.write_str(message)
             }
+            Self::Password(message) => formatter.write_str(message),
             Self::Cancelled => formatter.write_str("Request was cancelled by the client."),
         }
     }
@@ -350,7 +354,7 @@ impl WorkbookSessions {
                 return Err(SidecarError::cancelled());
             }
             let can_stream = progressive
-                && source.is_large()
+                && source.should_stream()
                 && !visuals::read_relationships(&mut archive, &source.path)?
                     .values()
                     .any(|rel| {
@@ -532,6 +536,7 @@ impl WorkbookSessions {
                 show_row_col_headers: dimensions.show_row_col_headers,
                 right_to_left: dimensions.right_to_left,
                 zoom_scale: dimensions.zoom_scale,
+                view_position: dimensions.view_position,
                 outline_level_row: dimensions.outline_level_row,
                 outline_level_col: dimensions.outline_level_col,
                 outline_summary_below: dimensions.outline_summary_below,
@@ -879,6 +884,59 @@ impl WorkbookSessions {
         let mut archive = ZipArchive::new(file)?;
         visuals::read_media(&mut archive, &media_path)
     }
+
+    /// The file behind an embedded object, copied out of the workbook into
+    /// `output_dir` as it is stored.
+    pub fn ole_object(
+        &self,
+        session_id: &str,
+        visual_id: &str,
+        output_dir: &Path,
+    ) -> Result<OleObjectInfo, SidecarError> {
+        let session = self
+            .sessions
+            .get(session_id)
+            .ok_or_else(|| SidecarError::InvalidRequest("Unknown workbook session.".into()))?;
+        let visual = session
+            .visuals
+            .iter()
+            .find(|visual| visual.id == visual_id && visual.kind == "ole")
+            .ok_or_else(|| SidecarError::InvalidRequest("Unknown embedded object.".into()))?;
+        let prog_id = visual.prog_id.clone().unwrap_or_default();
+        let none = |source| OleObjectInfo {
+            source,
+            part: None,
+            path: None,
+            prog_id: prog_id.clone(),
+        };
+        let part = match &visual.ole_part {
+            Some(visuals::OlePart::Embedded(part)) => part,
+            Some(visuals::OlePart::Linked) => return Ok(none("linked")),
+            None => return Ok(none("none")),
+        };
+        match archive::read_entries_to_dir(&session.path, std::slice::from_ref(part), output_dir) {
+            Ok(mut extracted) => Ok(OleObjectInfo {
+                source: "embedded",
+                part: Some(part.clone()),
+                path: extracted.pop().map(|entry| entry.path),
+                prog_id,
+            }),
+            // the part the object names is not in the file, or is too large to hand out
+            Err(SidecarError::Workbook(_)) => Ok(none("none")),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OleObjectInfo {
+    pub source: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<PathBuf>,
+    pub prog_id: String,
 }
 
 impl Default for WorkbookSessions {

@@ -1,6 +1,6 @@
 # OxeeOffice Privacy
 
-Last updated: December 25, 2026. Applies to OxeeOffice 0.10.488 and later, the
+Last updated: December 31, 2026. Applies to OxeeOffice 0.10.488 and later, the
 first releases built from this repository.
 
 OxeeOffice opens, edits, saves and converts documents on your computer. Document
@@ -57,9 +57,9 @@ machine) keeps the request on the computer; a custom URL pointing at a server yo
 host sends the excerpts to that server. Turning reranking off stops these
 requests.
 
-## Voice control (experimental, off by default)
+## Voice control (off by default)
 
-Voice control is off until you turn it on under **Settings → General**. While its
+Voice control is off until you turn it on under **Settings → Voice**. While its
 window is listening, it sends data to the services it runs on: Oxeegen, with the key
 and region set under **AI Model**, or the speech and model endpoints you fill in under
 **Voice control models**.
@@ -90,10 +90,27 @@ the windows they reached. Clipboard contents are left out, and of text typed int
 only its length is kept. The log is kept to about 2 MB, is never uploaded, and can be
 deleted at any time.
 
+## Narrated video and short film (Slides)
+
+Nothing is sent until you open the dialog for either video.
+
+- **The deck's text** (what the slides, tables and charts say and, for a narrated
+  video, the speaker notes) goes to the model set in the AI panel: once when the dialog
+  opens, so the model can ask its questions, and again, with your answers and anything
+  you typed there, when the script is written. The pictures of the deck are not sent to it.
+- **Each sentence of the script** goes to Oxeegen's speech service to be spoken, with the
+  key and region set under **AI Model**.
+- **A short film** also sends the descriptions of the pictures it asks for, and a picture
+  from the deck as a reference, to the image provider you set under **AI Media & Search**.
+
+The video itself is put together on this computer. Background music is made on this
+computer and nothing is downloaded for it. The script and the narration are saved in the
+`.pptx`, so whoever receives the file receives them too.
+
 ## What is never sent
 
 - documents, file names or file paths, except the content you ask the AI to work on
-  and, when search reranking or voice control is on, what is described above
+  and what is described above for search reranking, voice control and videos
 - usage statistics or telemetry
 - account identity or email addresses
 

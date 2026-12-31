@@ -94,6 +94,7 @@ export type {
 export {
   AI_PROVIDER_ADAPTERS,
   getProviderAdapter,
+  isUnsupportedImageInputError,
   modelLacksVision,
   normalizeBaseUrl,
 } from './registry'
@@ -163,3 +164,11 @@ export {
   oxeegenRouteChatSettings,
   oxeegenRouteStreamRequest,
 } from './oxeegen'
+export {
+  OXEEGEN_TTS_MODEL,
+  OXEEGEN_VOICES,
+  oxeegenSpeechTurn,
+  oxeegenVoiceFor,
+  replyLang,
+  type OxeegenVoice,
+} from './oxeegen-voices'

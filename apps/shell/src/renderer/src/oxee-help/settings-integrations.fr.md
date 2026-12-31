@@ -2,7 +2,7 @@
 
 ## Ouvrir les paramètres
 
-Le bouton **Paramètres** en bas à gauche de l’accueil ouvre le panneau des paramètres. Il comporte cinq sections : Modèle IA, Médias IA et recherche, Général, Intégrations et À propos.
+Le bouton **Paramètres** en bas à gauche de l’accueil ouvre le panneau des paramètres. Il comporte six sections : Modèle IA, Médias IA et recherche, Général, Voix, Intégrations et À propos.
 
 ![Paramètres ▸ Général, où se trouvent la langue, le thème et l’enregistrement automatique](img/settings-general.png)
 
@@ -27,6 +27,13 @@ OxeeOffice n’envoie aucune statistique d’utilisation : Général n’a donc 
 - **Emplacement d'enregistrement** avec un bouton **Modifier** et **Application par défaut pour les documents Office** pour attribuer .docx / .xlsx / .pptx à OxeeOffice.
 - **Afficher les mesures en** : Automatique (selon la langue), Pouces, Centimètres, Millimètres, Points ou Picas. Tous les éditeurs suivent ce choix.
 - **Rouvrir les documents de la dernière fois** et **Dossiers exclus** : les fichiers des dossiers ajoutés n'apparaissent ni dans les fichiers récents, ni dans la recherche, ni dans la restauration de session.
+
+- **Style de réponse** de l’IA : Par défaut, Spirituel et ludique, ou Professionnel et formel.
+- **Installer les mises à jour silencieusement** télécharge une nouvelle version en arrière-plan et l’installe à la fermeture ; **Rechercher automatiquement les mises à jour** peut être désactivé.
+
+## Voix
+
+La commande vocale, désactivée par défaut : son raccourci, les modèles qu’elle utilise et ce qu’elle garde en tête. L’article Modèles IA et paramètres donne les détails.
 
 ## Médias IA et recherche
 

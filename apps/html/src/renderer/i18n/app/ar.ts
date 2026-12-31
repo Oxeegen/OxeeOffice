@@ -163,7 +163,9 @@ export const ar = {
   imageResetSize: 'إعادة تعيين الحجم',
   imageCutoutTolerance: 'التفاوت',
   imageCutoutHint:
-    'يتم أخذ عينة من لون الخلفية تلقائيًا من حواف الصورة؛ كلما زاد التفاوت، زادت الألوان المتشابهة التي تتم إزالتها. تمت إزالة نحو {pct}% من وحدات البكسل في هذه المعاينة.',
+    'يتم أخذ عينة من لون الخلفية تلقائيًا من حواف الصورة؛ كلما زاد التفاوت، زادت الألوان المتشابهة التي تتم إزالتها.',
+  imageCutoutRemoved: ' تمت إزالة نحو {pct}% من وحدات البكسل في هذه المعاينة.',
+  imageCutoutAlmostAll: 'ستُزال الصورة كلها تقريبًا؛ جرّب تفاوتًا أقل.',
   imageCropHint:
     'اسحب المقابض أو حرّك الإطار لاختيار المنطقة المراد الاحتفاظ بها؛ Enter للتطبيق وEsc للإلغاء',
   imageApply: 'تطبيق',
@@ -179,4 +181,15 @@ export const ar = {
   presentNewTab: 'علامة تبويب جديدة',
   base64Badge: '[بيانات Base64 · {size}]',
   base64Tooltip: 'بيانات Base64 (حوالي {size})',
+  startTitle: 'ابدأ بنفسك',
+  startBlank: 'صفحة فارغة',
+  startBlankHint: 'أنشئها من الصفر',
+  startPasteHtml: 'لصق HTML',
+  startPasteHtmlHint: 'حوّل الكود المنسوخ إلى صفحة',
+  startOpenFile: 'فتح ملف',
+  startOpenFileHint: 'تابع العمل على ملف لديك',
+  startPasteEmpty: 'انسخ شيفرة HTML أولًا، ثم اختر لصق HTML',
+  canvasAwaitAnswer: 'الذكاء الاصطناعي في انتظار إجاباتك',
+  canvasAwaitConfirm: 'الخطة في انتظار تأكيدك',
+  canvasWriting: 'جارٍ إنشاء الصفحة',
 } satisfies Record<keyof typeof zh, string>

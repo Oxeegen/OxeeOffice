@@ -70,7 +70,7 @@ const HOOKS = [
   {
     file: 'packages/ai-provider/src/types.ts',
     why: 'oxeegen provider ids',
-    must: ["| 'oxeegen' // OxeeOffice brand hook", "AiSearchProviderId = 'oxeegen' | 'genspark' |", 'oxeegen?: { apiKey: string }', "purpose?: 'compaction'", 'oxeegenNoThinking?: boolean | undefined'],
+    must: ["| 'oxeegen' // OxeeOffice brand hook", "AiSearchProviderId =\n  | 'oxeegen'\n", 'oxeegen?: AiSearchProviderConfig', "purpose?: 'compaction'", 'oxeegenNoThinking?: boolean | undefined'],
   },
   {
     file: 'packages/ai-provider/src/media-protocols.ts',
@@ -318,8 +318,70 @@ const HOOKS = [
   },
   {
     file: 'apps/shell/src/renderer/src/SettingsModal.tsx',
-    why: 'the voice section stays outside the analytics guard (the merge put it inside in 0.15.259)',
-    must: ['                )}\n                <VoiceSettingsSection t={t} />'],
+    why: 'the Voice page is a page of its own, outside the analytics guard (a merge put it inside in 0.15.259)',
+    must: ["{section === 'voice' && <VoiceSettingsSection t={t} languages={LANG_OPTIONS} />}"],
+  },
+  {
+    file: 'apps/shell/src/renderer/src/voice/shell-entry.tsx',
+    why: 'no page for recording a voice of your own: only Genspark makes one',
+    must: ['{!oxeegenLayerEnabled() && <VoiceOwnVoiceSettings'],
+  },
+  {
+    file: 'apps/shell/src/main/voice/voice-control.ts',
+    why: 'speech requests go out one at a time, the piece heard first ahead of the others: the service mixes simultaneous ones',
+    must: [
+      'return onPart({ audio: await oxeegenSpeechTurn(spoken) })',
+      'the piece heard first takes its turn first\n    await null',
+    ],
+  },
+  // ── Narrated video and short film on Oxeegen (packages/ai-search/src/oxeegen-speech.ts) ──
+  {
+    file: 'packages/ai-search/src/index.ts',
+    why: 'narration on Oxeegen',
+    must: ["export * from './oxeegen-speech'"],
+  },
+  {
+    file: 'apps/slides/src/main/narration-ipc.ts',
+    why: 'scripts are voiced by Oxeegen, without a sign-in and without a voice of your own',
+    must: [
+      'const speech = speechService(aiSettingsPath, getUiLang)',
+      "ipcMain.handle('slides:narration-available', () => speech.ready())",
+      "if (oxeegenLayerEnabled()) return 'unavailable'",
+      "if (!speech.ready()) return { slides: null, voiced: 0, error: 'signin' }",
+      'await speech.voices()',
+    ],
+    mustNot: ['hasGskAuth(', 'gskSpeech(', 'gskSpeechVoices('],
+  },
+  {
+    file: 'apps/slides/src/main/film-ipc.ts',
+    why: 'film lines are spoken by Oxeegen',
+    must: ['const speech = speechService(aiSettingsPath)', 'await speech.speak('],
+    mustNot: ['hasGskAuth(', 'gskSpeech('],
+  },
+  {
+    file: 'apps/slides/src/main/slides-main.ts',
+    why: 'narration reads the key from the AI settings',
+    must: ['registerNarrationIpc(ipcMain, sessionTxn, AI_SETTINGS_PATH)'],
+  },
+  {
+    file: 'apps/slides/src/renderer/components/VoicePicker.tsx',
+    why: "the bundled clips are of upstream's voices",
+    must: ['oxeegenLayerEnabled() ? undefined : clips['],
+  },
+  {
+    file: 'apps/slides/src/renderer/i18n/strings.ts',
+    why: 'no Genspark sign-in or credits wording for videos',
+    must: ['const narrationStrings = withOxeegenNarration(upstreamNarrationStrings)'],
+  },
+  {
+    file: 'packages/cli/src/commands/slides.ts',
+    why: '`slides narrate` voices with Oxeegen',
+    must: ['const speech = oxeegenLayerEnabled()\n    ? speechService(() => aiSettingsPath(ctx.env))', 'gskSynth(speech.speak, ('],
+  },
+  {
+    file: 'packages/pipelines/src/slides/guides/narration.md',
+    why: 'the guide agents read names the languages the voices speak',
+    must: ['The voices speak English, French, Spanish, Italian,'],
   },
   {
     file: 'apps/shell/native/build-win.mjs',
@@ -393,7 +455,7 @@ const HOOKS = [
       "const worker = oxeegenRoleSettings(settingsRef.current, 'deckPages')",
       'builtSpecs.set(page.marker, specJson) // OxeeOffice brand hook',
       'return spec ? { ...res, spec } : res',
-      'runLlmAttempt(worker, sys, user, 120000, args.signal, undefined, opts)',
+      'runLlmAttempt(worker, sys, user, 120000, args.signal, cap, opts)',
       "oxeegenRoleSettings(settingsRef.current, 'layoutCheck') ?? settingsRef.current",
       'const transport = createElectronTransport(qcSettings)',
       'settingsSupportVision(qcSettings())',
@@ -431,6 +493,10 @@ const FORK_FILES = [
   'packages/ui/src/oxee-mark.tsx',
   'packages/ai-provider/src/oxee-effort.ts',
   'packages/ui/src/oxee-effort-chip.tsx',
+  'packages/ai-provider/src/oxeegen-voices.ts',
+  'packages/ai-search/src/oxeegen-speech.ts',
+  'packages/ai-search/tests/oxeegen-speech.test.ts',
+  'apps/slides/src/renderer/i18n/narration/oxeegen-narration.ts',
   'apps/shell/src/shared/oxeegen-voice.ts',
   'apps/shell/src/renderer/src/voice/i18n/oxeegen-voice-ui.ts',
   'apps/shell/tests/oxeegen-voice.test.ts',
@@ -458,6 +524,7 @@ for (const h of HOOKS) {
     continue
   }
   for (const s of h.must) if (!text.includes(s)) problems.push(`${h.file}: lost hook (${h.why}) — expected ${s}`)
+  for (const s of h.mustNot ?? []) if (text.includes(s)) problems.push(`${h.file}: upstream code is back (${h.why}) — found ${s}`)
 }
 
 // New upstream references to its own repository inside string literals of

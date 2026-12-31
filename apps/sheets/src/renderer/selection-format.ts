@@ -1,5 +1,6 @@
 import { BaselineOffset, BooleanNumber, type IStyleData, WrapStrategy } from '@univerjs/core'
 
+import { CENTER_ACROSS_ALIGN } from './center-across'
 import { isAccountingPattern } from './numfmt-dialog'
 import { isCurrencyLiteral } from './regional-format'
 
@@ -67,17 +68,19 @@ const HORIZONTAL_NAMES: Record<number, string> = {
   3: 'right',
   4: 'justify',
   6: 'distributed',
+  [CENTER_ACROSS_ALIGN]: 'centerContinuous',
 }
 const VERTICAL_NAMES: Record<number, string> = { 1: 'top', 2: 'center', 3: 'bottom' }
 
-/// Univer text rotation → the OOXML value the wire uses (see edit-journal).
+/// Univer text rotation (clockwise-positive) → the OOXML value the wire uses
+/// (see edit-journal).
 function rotationOf(style: IStyleData): number | null {
   const tr = style.tr
   if (!tr) return null
   if (tr.v === BooleanNumber.TRUE) return 255
   if (typeof tr.a !== 'number' || !Number.isFinite(tr.a) || tr.a === 0) return null
   const angle = Math.max(-90, Math.min(90, Math.round(tr.a)))
-  return angle >= 0 ? angle : 90 - angle
+  return angle > 0 ? 90 + angle : Math.abs(angle)
 }
 
 export function toSelectionFormat(

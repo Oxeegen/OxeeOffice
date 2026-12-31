@@ -7,6 +7,7 @@ import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import { AI_CHANNELS, MARKDOWN_CHANNELS } from '../shared/ipc'
 import { normalizeMarkdownTheme, type MarkdownTheme } from '../shared/markdown-theme'
 import { normalizeMarkdownPageSize, type MarkdownPageSize } from '../shared/markdown-page'
+import { normalizeSourceWrap } from '../shared/source-wrap'
 import type {
   AutoSaveDefault,
   DocTheme,
@@ -37,7 +38,8 @@ const api: MarkdownApi = {
   save: (request) => ipcRenderer.invoke(MARKDOWN_CHANNELS.save, request),
   setDirty: (dirty) => ipcRenderer.send(MARKDOWN_CHANNELS.dirtyChanged, dirty),
   onSaveRequest: (handler) => {
-    const listener = (_e: Electron.IpcRendererEvent, mode: SaveMode) => handler(mode)
+    const listener = (_e: Electron.IpcRendererEvent, mode: SaveMode, unattended?: boolean) =>
+      handler(mode, unattended === true)
     ipcRenderer.on(MARKDOWN_CHANNELS.saveRequest, listener)
     return () => ipcRenderer.removeListener(MARKDOWN_CHANNELS.saveRequest, listener)
   },
@@ -95,6 +97,14 @@ const api: MarkdownApi = {
   },
   getImageHost: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.getImageHost),
   setImageHost: (config) => ipcRenderer.invoke(MARKDOWN_CHANNELS.setImageHost, config),
+  getSourceWrap: async () => {
+    const result: unknown = await ipcRenderer.invoke(MARKDOWN_CHANNELS.getSourceWrap)
+    return normalizeSourceWrap(result)
+  },
+  setSourceWrap: async (wrap: boolean) => {
+    const result: unknown = await ipcRenderer.invoke(MARKDOWN_CHANNELS.setSourceWrap, wrap)
+    return normalizeSourceWrap(result)
+  },
   uploadImage: (data) => ipcRenderer.invoke(MARKDOWN_CHANNELS.uploadImage, data),
   onViewImage: (handler) => {
     const listener = (_e: Electron.IpcRendererEvent, src: string) => handler(src)

@@ -1,6 +1,8 @@
 import { WordGlyph, type Glyph } from '../word-glyph'
+import { BORDER_GLYPHS } from './borders'
 import { DESIGN_GLYPHS } from './design'
 import { LAYOUT_GLYPHS } from './layout'
+import { MENU_GLYPHS } from './menu'
 import { REVIEW_VIEW_DRAW_GLYPHS } from './review'
 import { SUITE_GLYPHS } from './suite'
 
@@ -23,6 +25,8 @@ const GLYPHS = {
   ...LAYOUT_GLYPHS,
   ...REVIEW_VIEW_DRAW_GLYPHS,
   ...SUITE_GLYPHS,
+  ...MENU_GLYPHS,
+  ...BORDER_GLYPHS,
   // Convert: the dog-eared page with two blue arrows chasing each other round
   // its lower-right corner; the page stops short of them
   convert: {
@@ -208,15 +212,12 @@ const GLYPHS = {
       <>
         <path d="M4.5 5.5V3a2 2 0 0 1 4 0v2.5" />
         <path className="wd-f-paper" d="M6 3 10.5 7.5 6.5 11.5 2 7z" />
-        <path
-          className="wd-f-blue wd-s-blue"
-          d="M10.5 7.5c1.5.5 3 1.75 3 3a1.25 1.25 0 0 1-2.5 0z"
-        />
+        <path className="wd-f-blue wd-s-blue" d="M10.5 7c1.5.5 3 1.75 3 3a1.25 1.25 0 0 1-2.5 0z" />
         <rect
-          x="0"
-          y="12"
-          width="16"
-          height="4"
+          x="1"
+          y="13"
+          width="14"
+          height="3"
           style={
             accent
               ? { fill: accent, stroke: 'none' }
@@ -337,7 +338,7 @@ const GLYPHS = {
     box: 16,
     body: () => (
       <>
-        <g className="wd-f-blue" style={{ stroke: 'none' }}>
+        <g className="wd-f-blue-mark" style={{ stroke: 'none' }}>
           <rect x="1.2" y="2.2" width="1.7" height="1.7" />
           <rect x="1.2" y="7.2" width="1.7" height="1.7" />
           <rect x="1.2" y="12.2" width="1.7" height="1.7" />
@@ -434,7 +435,7 @@ const GLYPHS = {
     ),
   },
 
-  // ---- Insert tab: Word for Mac's 32px glyphs (pages, illustrations, links,
+  // ---- Insert tab: Docs' own 32px glyphs (pages, illustrations, links,
   // comments, header & footer, text, symbols). One dog-eared page shape is
   // shared by every page-based glyph so they line up across the tab. ----
   coverPage: {
@@ -491,14 +492,14 @@ const GLYPHS = {
     box: 32,
     body: () => (
       <>
-        <rect className="wd-f-blue-soft" x="2.5" y="5.5" width="27" height="21" />
+        <rect className="wd-f-paper" x="2.5" y="5.5" width="27" height="21" />
         <path
           className="wd-f-blue-light"
           style={{ stroke: 'none' }}
           d="M2.5 26.5v-5l7-7 7 7 4-4 9 9z"
         />
-        <path className="wd-s-blue" d="M2.5 21.5l7-7 7 7 4-4 9 9" />
-        <circle className="wd-f-orange" cx="22" cy="11" r="2.5" style={{ stroke: 'none' }} />
+        <path className="wd-s-blue-fill" d="M2.5 21.5l7-7 7 7 4-4 9 9" />
+        <circle className="wd-f-orange-mark" cx="22" cy="11" r="2.5" style={{ stroke: 'none' }} />
         <rect x="2.5" y="5.5" width="27" height="21" />
       </>
     ),
@@ -611,7 +612,7 @@ const GLYPHS = {
         <path className="wd-f-paper" d="M6.5 2.5h13l6 6v21h-19z" />
         <path d="M19.5 2.5v6h6" />
         <rect
-          className="wd-f-orange"
+          className="wd-f-orange-band"
           x="9.5"
           y="6.5"
           width="8"
@@ -628,7 +629,7 @@ const GLYPHS = {
         <path className="wd-f-paper" d="M6.5 2.5h13l6 6v21h-19z" />
         <path d="M19.5 2.5v6h6" />
         <rect
-          className="wd-f-orange"
+          className="wd-f-orange-band"
           x="9.5"
           y="22.5"
           width="13"
@@ -816,7 +817,7 @@ const GLYPHS = {
     body: () => (
       <>
         <path d="M1.5 1.5v13h13" />
-        <g className="wd-f-blue" style={{ stroke: 'none' }}>
+        <g className="wd-f-blue-mark" style={{ stroke: 'none' }}>
           <rect x="4" y="9" width="2" height="2" />
           <rect x="7" y="6" width="2" height="2" />
           <rect x="10" y="7.5" width="2" height="2" />
@@ -861,6 +862,9 @@ const GLYPHS = {
     ),
   },
 } satisfies Record<string, Glyph>
+
+export { BORDER_GLYPHS, MENU_GLYPHS }
+export type { MenuGlyphName } from './menu'
 
 export type OfficeGlyphName = keyof typeof GLYPHS
 

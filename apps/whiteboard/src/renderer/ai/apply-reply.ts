@@ -1,10 +1,10 @@
 import { applyOps, type RejectedOp } from '../../ops'
-import type { Board, Point, Shape } from '../../shared/board'
+import type { Canvas, Point, Shape } from '../../shared/board'
 import { followConnectors } from '../connectors'
 import { makeReplyShapes, type BoardReply } from './board-assistant'
 
-export interface ReplyOutcome {
-  board: Board
+export interface ReplyOutcome<T extends Canvas = Canvas> {
+  board: T
   // what the reply changed or added and is still on the board
   touched: string[]
   // the touched objects and any other that is no longer as it was, such as what a move carried along
@@ -17,14 +17,15 @@ export interface ReplyOutcome {
  * The board after a reply: its operations first, then its notes or diagram placed at
  * `origin` of the result. Nothing when what it generates does not fit.
  */
-export function applyReply(
-  board: Board,
+export function applyReply<T extends Canvas>(
+  board: T,
   reply: BoardReply,
   origin: (shapes: readonly Shape[]) => Point,
   id: () => string,
   alias?: ReadonlyMap<string, string>,
-): ReplyOutcome | undefined {
-  const ops = reply.ops?.length ? applyOps(board, reply.ops, { id, alias }) : undefined
+  pages?: readonly string[],
+): ReplyOutcome<T> | undefined {
+  const ops = reply.ops?.length ? applyOps(board, reply.ops, { id, alias, pages }) : undefined
   const base = ops?.board ?? board
   const generates =
     !ops ||

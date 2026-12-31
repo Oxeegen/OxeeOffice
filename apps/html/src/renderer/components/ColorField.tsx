@@ -26,6 +26,8 @@ export const COLOR_NAME_KEYS: Record<string, StringKey> = {
 }
 
 interface PopProps {
+  /** the popover's accessible name: the control it belongs to */
+  label: string
   /** current #rrggbb, '' when unset / transparent */
   value: string
   /** show the "None" button (emits null) */
@@ -76,6 +78,8 @@ export function ColorPop(p: PopProps) {
         else if (p.popRef) p.popRef.current = el
       }}
       className="hx-color-pop"
+      role="dialog"
+      aria-label={p.label}
       style={pos}
       onMouseDown={(e) => e.stopPropagation()}
     >
@@ -133,19 +137,32 @@ export function ColorField(p: FieldProps) {
         <button
           ref={btnRef}
           type="button"
-          className="hx-color-field"
+          className="gs-dd-btn"
           aria-label={p.label}
+          aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
           <span
-            className={`hx-color-swatch${swatch ? '' : ' none'}`}
+            className={`color-dd-bar${swatch ? '' : ' none'}`}
             style={swatch ? { background: swatch } : undefined}
           />
+          <span className="gs-dd-caret" aria-hidden="true">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M5.5 9.25 12 15.75l6.5-6.5"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
         </button>
       </label>
       {open && (
         <ColorPop
+          label={p.label}
           popRef={popRef}
           anchor={btnRef.current}
           value={p.value}

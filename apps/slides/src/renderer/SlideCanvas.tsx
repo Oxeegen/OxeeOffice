@@ -45,7 +45,13 @@ import { textMirrorsBack } from '../shared/text-flip'
 import { rotationUnderFlips } from './flip-transform'
 import { MotionPathDraw } from './MotionPathDraw'
 import { MotionPathHandles } from './MotionPathHandles'
-import { motionPathFromPx, type PathDrawKind, type PathPointMenuRow } from './motion-path-edit'
+import {
+  motionPathFromPx,
+  type CanvasMotionPath,
+  type PathDrawKind,
+  type PathPointMenuRow,
+} from './motion-path-edit'
+
 import { drawPendingLayers } from './konva-hit'
 import {
   chartPickAt,
@@ -413,6 +419,30 @@ function styleRotaterAnchor(anchor: Konva.Rect, size: number): void {
   })
 }
 
+/** The near-black edge outside a white selection frame. It vanishes on dark, and shows where the
+ * frame runs over something light. `stem`: how far the rotate handle is from the frame. */
+function strokeFrameEdge(ctx: Konva.Context, frame: Konva.Shape, stem = 0): void {
+  if (frame.stroke() !== '#ffffff') return
+  const [w, h, line] = [frame.width(), frame.height(), frame.strokeWidth()]
+  ctx.setAttr('strokeStyle', CANVAS_COLORS.selectionEdge.stroke)
+  ctx.setAttr('lineWidth', line)
+  ctx.beginPath()
+  ctx.rect(-line, -line, w + 2 * line, h + 2 * line)
+  if (stem) {
+    ctx.moveTo(w / 2 + line, -line)
+    ctx.lineTo(w / 2 + line, -stem)
+  }
+  ctx.stroke()
+}
+
+/** The frame of one of several selected objects, with its edge */
+function drawOwnFrame(ctx: Konva.Context, frame: Konva.Shape): void {
+  strokeFrameEdge(ctx, frame)
+  ctx.beginPath()
+  ctx.rect(0, 0, frame.width(), frame.height())
+  ctx.strokeShape(frame)
+}
+
 /** Find a node by sourceId (top level + recursively inside groups; while editing inside a group the selection may contain children). */
 function findNodeDeep(nodes: RenderNode[], id: string): RenderNode | undefined {
   for (const n of nodes) {
@@ -468,7 +498,7 @@ interface Props {
   /** a click on the icon of an empty picture place of the selected diagram */
   onSmartArtPicture?: (sourceId: string, path?: number[]) => void
   /** Double-click a non-text object: activate its contextual ribbon tab */
-  onOpenContextTab?: (tab: ContextTab, formatPane?: boolean, sourceId?: string) => void
+  onOpenContextTab?: (tab: ContextTab, formatPane?: boolean) => void
   /** Right-click: hit element gives sourceId, blank area gives null; table hits include cell model coordinates */
   onContextMenu: (
     sourceId: string | null,
@@ -538,9 +568,11 @@ interface Props {
   ) => void
   onEditPointsVertex?: (vertex: number | null) => void
   onEditPointsDragging?: (dragging: boolean) => void
-  /** The motion path of the effect picked on the Animations tab, drawn from its object; `editing` shows its points */
-  motionPath?: { sourceId: string; path: string; editing: boolean } | null
+  /** The slide's motion paths, each drawn from its object; the active one is dragged, `editing` shows its points */
+  motionPaths?: CanvasMotionPath[]
   onMotionPath?: (path: string) => void
+  /** a click on a motion path: the row of its effect */
+  onMotionPathPick?: (row: number) => void
   /** Edit Points on a motion path: a right-click on one of its points or on its line */
   onMotionPathMenu?: (rows: PathPointMenuRow[], x: number, y: number) => void
   /** Path Animation > Custom: the path being drawn for these objects; null from onPathDraw gives it up */
@@ -965,8 +997,9 @@ export function SlideCanvas({
   onEditPoints,
   onEditPointsVertex,
   onEditPointsDragging,
-  motionPath,
+  motionPaths,
   onMotionPath,
+  onMotionPathPick,
   onMotionPathMenu,
   pathDraw,
   onPathDraw,
@@ -1217,6 +1250,19 @@ export function SlideCanvas({
       window.removeEventListener('keyup', onKey)
     }
   }, [drawMode, onDrawCancel])
+
+  // The Transformer draws its frame and the line to the rotate handle as one shape
+  useEffect(() => {
+    const tr = trRef.current
+    const frame = tr?.findOne<Konva.Shape>('.back')
+    const draw = frame?.sceneFunc()
+    if (!tr || !frame || !draw) return
+    frame.sceneFunc((ctx, shape) => {
+      strokeFrameEdge(ctx, shape, tr.rotateEnabled() ? tr.rotateAnchorOffset() : 0)
+      draw(ctx, shape)
+    })
+    return () => void frame.sceneFunc(draw)
+  }, [])
 
   // Resize modifiers (PowerPoint): Shift keeps the aspect ratio and snaps rotation to 15° steps;
   // Ctrl on Windows scales about the center (Konva itself honours Alt/Option for that);
@@ -1935,7 +1981,7 @@ export function SlideCanvas({
           keepRatio={ratioLocked}
           centeredScaling={ctrlHeld && !isMac}
           borderStroke={selStroke}
-          anchorStroke={selStroke}
+          anchorStroke={CANVAS_COLORS.selectionEdge.stroke}
           anchorFill="#ffffff"
           // The canvas is CSS-scaled: divide every chrome size by zoom so the frame keeps a constant on-screen weight
           borderStrokeWidth={hairline}
@@ -2026,28 +2072,30 @@ export function SlideCanvas({
               />
             )
           })()}
-        {motionPath &&
-          onMotionPath &&
+        {onMotionPath &&
           !editingText &&
-          (() => {
-            const at = findOnSlide(slide.nodes, motionPath.sourceId)
+          motionPaths?.map((mp) => {
+            const at = findOnSlide(slide.nodes, mp.sourceId)
             if (!at) return null
             // a member's path starts from where it stands on the slide
             const n = memberOnSlide(at.node, at.groups)
             return (
               <MotionPathHandles
-                path={motionPath.path}
+                key={mp.row}
+                path={mp.path}
                 origin={{ x: n.box.x + n.box.w / 2, y: n.box.y + n.box.h / 2 }}
                 slideW={slide.widthPx}
                 slideH={slide.heightPx}
                 zoom={zoom}
                 chromeScale={chromeScale}
-                editing={motionPath.editing}
+                active={mp.active}
+                editing={mp.editing}
+                onPick={() => onMotionPathPick?.(mp.row)}
                 onChange={onMotionPath}
                 onMenu={onMotionPathMenu}
               />
             )
-          })()}
+          })}
         {onAdjust &&
           !editPoints &&
           selectedIds.length === 1 &&
@@ -2945,7 +2993,7 @@ function NodeView({
         smartArtPathAt(e) ?? undefined,
         pos ? tableLocalPointFromStage(pos, box, CANVAS_BLEED) : undefined,
       )
-    } else onOpenContextTab?.(action.tab, action.formatPane, node.sourceId)
+    } else onOpenContextTab?.(action.tab, action.formatPane)
   }
   // Empty placeholder: canvas draws a gray click hint (edit canvas only, not in thumbnails/export)
   const phPrompt = (() => {
@@ -2972,9 +3020,12 @@ function NodeView({
         ref={groupRef}
         opacity={dupDragging ? 0.5 : 1}
         {...common}
-        onDblClick={(e: Konva.KonvaEventObject<MouseEvent>) =>
+        onDblClick={(e: Konva.KonvaEventObject<MouseEvent>) => {
+          // Konva takes any two clicks on one shape within 400 ms, however far apart; the
+          // system knows better. Not for a tap: touch events carry no count.
+          if (e.evt.detail < 2) return
           onNodeDblClick(e, { x: e.evt.clientX, y: e.evt.clientY, select: 'word' })
-        }
+        }}
         onDblTap={onNodeDblClick}
       >
         {/* The selection frame is grabbable a few screen px around the box: half of the hairline border
@@ -3114,6 +3165,7 @@ function NodeView({
           <Rect
             width={box.w}
             height={box.h}
+            sceneFunc={drawOwnFrame}
             stroke={selStroke}
             strokeWidth={selHairline ?? chromeHairline(zoom)}
             strokeScaleEnabled={false}

@@ -74,10 +74,14 @@ l'enregistrement écrit le format Office, jamais le format d'origine.
   d'Oxeegen, compatible OpenAI. Vous pouvez aussi utiliser votre propre clé pour
   Claude, OpenAI, Gemini, DeepSeek, Mistral, OpenRouter et bien d'autres, ou tout
   point de terminaison compatible OpenAI, serveurs locaux compris.
-- **Parlez-lui.** Commande vocale expérimentale : dites « fais une présentation de trois
+- **Parlez-lui.** Commande vocale : dites « fais une présentation de trois
   diapositives à partir de ce fichier » ou « annule » et OxeeOffice modifie le fichier
   ouvert, la voix passant par les modèles d'Oxeegen. Désactivée par défaut — voir
   [Commande vocale](#voice-control).
+- **Des présentations qui se présentent toutes seules.** Slides écrit un texte pour chaque
+  diapositive, le fait lire et exporte une vidéo avec sous-titres et pointeur sur ce dont
+  on parle, ou recompose la présentation en un court-métrage. Voir
+  [Vidéo commentée et court-métrage](#narrated-video).
 - **Scriptable et prêt pour les agents.** L'application embarque une ligne de
   commande et une compétence (skill) pour Claude Code, Codex, Cursor, Gemini CLI,
   GitHub Copilot, OpenCode et Windsurf, si bien qu'un agent de codage peut créer,
@@ -141,6 +145,26 @@ et une ligne de commande pour votre agent de codage.
 **Diaporama → Enregistrer** narre la présentation diapositive par diapositive, avec
 pause et reprise. La narration et les minutages d'avancement automatique qu'il mesure
 sont enregistrés dans le `.pptx`, et PowerPoint les rejoue de la même façon.
+
+#### <a id="narrated-video"></a>Vidéo commentée et court-métrage
+
+L'onglet **Vidéo** transforme une présentation en vidéo sans que personne n'ait à
+s'enregistrer.
+
+- **Créer une vidéo commentée** écrit ce qu'un présentateur dirait sur chaque diapositive,
+  à partir des commentaires du présentateur quand il y en a, et le fait lire phrase par
+  phrase. Chaque élément de la diapositive apparaît ou est montré quand vient sa phrase.
+  Changez une phrase, ou laissez l'IA réécrire une diapositive : seules les phrases
+  modifiées sont lues à nouveau.
+- **Générer un court-métrage** recompose toute la présentation en 20 à 40 secondes
+  d'animation, avec une voix et une bande-son, à la verticale ou à l'horizontale. Son
+  texte reste modifiable.
+- **Exporter la vidéo** enregistre le résultat, avec des sous-titres si vous le souhaitez.
+  Le script et la narration sont enregistrés dans le `.pptx`.
+
+Le script est écrit par le modèle choisi et lu par le modèle vocal d'Oxeegen, avec la clé
+déjà renseignée, en anglais, français, espagnol, italien, portugais ou hindi. Depuis un
+terminal ou un agent, `genoffice slides narrate deck.pptx` fait de même.
 
 ### 4 · PDF — modifiez le texte d'un PDF sur place, convertissez un PDF en Word en local
 
@@ -336,8 +360,7 @@ d'autres applications.
 - *« Ouvre un tableau blanc et dessine notre circuit de validation des commandes. »*
 - *« Annule. »*
 
-**Expérimentale, et désactivée par défaut.** Activez-la dans **Paramètres › Général ›
-Expérimental › Commande vocale** ; un bouton de microphone apparaît dans la barre
+**Désactivée par défaut.** Activez-la dans **Paramètres › Voix** ; un bouton de microphone apparaît dans la barre
 d'onglets, et Ctrl+Maj+Espace (⌘+Maj+Espace sur Mac) fait venir la fenêtre depuis
 n'importe où. Parlez, ou tapez la même commande dans la fenêtre. La voix est reconnue et
 les réponses sont lues par les modèles vocaux d'Oxeegen, avec la clé déjà renseignée dans
@@ -349,7 +372,7 @@ voix de l'ordinateur lit les autres langues.
 Tout ce qui envoie, supprime, paie ou écrase un fichier attend votre « oui », à voix haute
 ou d'un clic sur la carte qui pose la question, et Échap ou « stop » arrête une commande.
 Ce qui quitte la machine est détaillé dans
-[PRIVACY.md](../../PRIVACY.md#voice-control-experimental-off-by-default).
+[PRIVACY.md](../../PRIVACY.md#voice-control-off-by-default).
 
 ## Pourquoi OxeeOffice
 
@@ -429,6 +452,11 @@ par défaut ; activé, il envoie les extraits des 20 meilleurs résultats locaux
 de recherche web de secours lorsqu'aucune clé Brave ni autre clé de recherche n'est
 configurée, avant le recours à DuckDuckGo. Keenable fonctionne aussi sans clé, mais
 seulement si vous le choisissez.
+
+**Gen Search (local)** dirige la recherche web vers un index Gen Search que vous hébergez,
+par exemple sur votre propre réseau. Tant qu'il est choisi, la recherche web n'interroge
+que cet index : aucune requête ne part vers un service de recherche sur Internet, et la
+recherche d'images ne renvoie rien.
 
 Toute la suite propose les thèmes clair, sombre et système. Les thèmes ne changent que
 l'affichage : les exports, les impressions et les fichiers enregistrés conservent

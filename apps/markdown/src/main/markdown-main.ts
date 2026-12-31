@@ -1,6 +1,6 @@
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   BrowserWindow,
@@ -10,6 +10,7 @@ import {
   ipcMain,
   net,
   protocol,
+  safeStorage,
   shell,
 } from 'electron'
 import { webContents as allWebContents } from 'electron'
@@ -30,6 +31,7 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
+  paintThemeSurfaceWhileLoading,
 } from '@genoffice/electron-utils'
 import { createI18n, getUiLang } from '@genoffice/i18n'
 import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
@@ -44,13 +46,11 @@ import {
   copyImageIntoOwnedAssets,
   discardPendingOwnedAssets,
   extractMarkdownImageSources,
-  isInDocDir,
   pendingOwnedAssetsForDocument,
   prepareAssetsForSaveAs,
   reconcileOwnedAssets,
   renameOwnedAssetDocument,
-  resolveSafeRelativeImagePath,
-  resolveSafeVaultImagePath,
+  resolveServedImagePath,
   resolveSourcePendingAfterSaveAs,
   rollbackPreparedSaveAsAssets,
   writeImageIntoOwnedAssets,
@@ -61,6 +61,7 @@ import {
   normalizeMarkdownTheme,
   type MarkdownTheme,
 } from '../shared/markdown-theme'
+import { normalizeSourceWrap } from '../shared/source-wrap'
 import { USER_THEMES_DIR_NAME, listUserThemes, readUserTheme, userThemeExists } from './user-themes'
 import {
   normalizeMarkdownPageSize,
@@ -68,9 +69,11 @@ import {
   type MarkdownPageSize,
 } from '../shared/markdown-page'
 import { MARKDOWN_CHANNELS, MAX_PASTED_IMAGE_BYTES } from '../shared/ipc'
+import { localImagePath } from '../shared/local-image-path'
 import { fromRemoteImageUrl } from '../shared/remote-image-url'
 import type {
-  ImageHostConfig,
+  ImageHostSaveResult,
+  ImageHostState,
   WikiBacklink,
   WikiCreateNoteRequest,
   WikiCreateNoteResult,
@@ -87,7 +90,10 @@ import { createWikiNote } from './wiki-create'
 import { wikiHeads } from './wiki-heads'
 import { nodeVaultFs, warmWikiIndex, wikiBacklinks, wikiGraph, wikiTags } from './wiki-index'
 import { rememberWikiFragment, takeWikiFragment } from './wiki-fragment'
-import { isImageHostUsable, normalizeImageHostConfig, uploadImageToHost } from './image-host'
+import { uploadImageToHost } from './image-host'
+import { createImageHostStore, DEV_IMAGE_HOST_FILE, type ImageHostStore } from './image-host-store'
+import { createSafeStorageCipher, unavailableWhile } from './secret-cipher'
+import { createSettingsFile } from './settings-file'
 import {
   EXPORT_IMAGE_EXTS,
   EXPORT_IMAGE_MIME_BY_EXT,
@@ -697,7 +703,7 @@ export function markdownSaveToPath(contents: WebContents, filePath: string): Pro
         reject(new Error('could not save the document'))
       }
     })
-    contents.send(MARKDOWN_CHANNELS.saveRequest, 'save')
+    contents.send(MARKDOWN_CHANNELS.saveRequest, 'save', true)
   })
 }
 
@@ -790,6 +796,13 @@ async function readRemoteImage(url: string): Promise<ImageData | null> {
   return image && { base64: Buffer.from(image.bytes).toString('base64'), mime: image.mime }
 }
 
+const servedImagePath = (target: string) =>
+  resolveServedImagePath(
+    target,
+    new Set([...openPathByWc.values(), ...savePathByWc.values()]),
+    configuredDefaultSaveDir(app),
+  )
+
 /**
  * Serves authored image paths to the editor DOM. A plain file:// <img> URL is
  * blocked whenever the renderer page is served over http (dev server), so the
@@ -809,25 +822,7 @@ function registerImageProtocol(): void {
     if (!DISPLAY_IMAGE_EXTS.has(extname(target).toLowerCase()) || !existsSync(target)) {
       return new Response(null, { status: 404 })
     }
-    let served: string | null = null
-    for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
-      const dir = resolve(dirname(doc))
-      // isInDocDir handles filesystem-root docs ("/", "C:\") whose dir
-      // already ends in a separator — dir + sep would 403 every sibling.
-      if (!isInDocDir(target, dir)) continue
-      const safe = await resolveSafeRelativeImagePath(doc, relative(dir, target))
-      if (safe) {
-        served = safe
-        break
-      }
-    }
-    if (!served) {
-      // a cross-folder embed resolves through the vault root the wiki resolver
-      // walks, so the picture next to the note (vault attachments/ from a
-      // nested note, the Obsidian layout) renders too: the same root decides,
-      // realpath-resolved so a symlink escape is refused
-      served = await resolveSafeVaultImagePath(configuredDefaultSaveDir(app), target)
-    }
+    const served = await servedImagePath(target)
     if (!served) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(served).toString())
   })
@@ -1143,37 +1138,49 @@ function registerMarkdownIpc(): void {
     }
   }
 
-  const readImageHostConfig = async (): Promise<ImageHostConfig | null> => {
-    try {
-      const raw = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
-      return normalizeImageHostConfig(raw?.imageHost ?? null)
-    } catch {
-      return null
-    }
-  }
-
-  ipcMain.handle(MARKDOWN_CHANNELS.getImageHost, async (): Promise<ImageHostConfig | null> => {
-    return readImageHostConfig()
+  // The settings file is shared with the paper theme and the page size below:
+  // whatever changes it goes through this one object, so the writers take turns.
+  const settingsFile = createSettingsFile(imageHostConfigPath)
+  // The host's key is only ever on disk encrypted. `safeStorage` is reached
+  // through a getter, when a key is there to encrypt or decrypt: its first use
+  // opens the system keychain, which a user without an image host never needs.
+  const keyCipher = unavailableWhile(
+    createSafeStorageCipher(() => safeStorage),
+    // Unpackaged runs only (development, tests, screenshots): behave like a
+    // computer whose system cannot encrypt, to see what the dialog says there.
+    () => !app.isPackaged && process.env.GENOFFICE_NO_SAFE_STORAGE === '1',
+  )
+  // The installed app keeps the host in the settings file. An unpackaged run
+  // keeps its own in a file beside it and leaves that entry alone, so that its
+  // keychain, which is another one, never gets to move or replace the installed
+  // app's key (see DEV_IMAGE_HOST_FILE).
+  const installedImageHost = createImageHostStore({ settings: settingsFile, cipher: keyCipher })
+  const unpackagedImageHost = createImageHostStore({
+    settings: createSettingsFile(() => join(app.getPath('userData'), DEV_IMAGE_HOST_FILE)),
+    cipher: keyCipher,
   })
+  const imageHostStore = (): ImageHostStore =>
+    app.isPackaged ? installedImageHost : unpackagedImageHost
+
+  ipcMain.handle(MARKDOWN_CHANNELS.getImageHost, (): Promise<ImageHostState> =>
+    imageHostStore().load(),
+  )
 
   ipcMain.handle(
     MARKDOWN_CHANNELS.setImageHost,
-    async (_e, config: unknown): Promise<ImageHostConfig | null> => {
-      // null clears the host: pastes return to the local-assets behaviour
-      const normalized = normalizeImageHostConfig(config)
-      // an incomplete form is rejected without touching the stored host
-      if (normalized === null && config !== null) return null
-      let file: Record<string, unknown>
-      try {
-        file = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
-      } catch {
-        file = {}
-      }
-      file.imageHost = normalized
-      await atomicWriteFile(imageHostConfigPath(), Buffer.from(JSON.stringify(file, null, 2)))
-      return normalized
-    },
+    (_e, config: unknown): Promise<ImageHostSaveResult> => imageHostStore().save(config),
   )
+
+  // ---- source view: fold long lines instead of scrolling sideways ----
+  ipcMain.handle(MARKDOWN_CHANNELS.getSourceWrap, async (): Promise<boolean> =>
+    normalizeSourceWrap((await settingsFile.read()).sourceWrap),
+  )
+
+  ipcMain.handle(MARKDOWN_CHANNELS.setSourceWrap, async (_e, wrap: unknown): Promise<boolean> => {
+    const normalized = normalizeSourceWrap(wrap)
+    await settingsFile.set('sourceWrap', normalized)
+    return normalized
+  })
 
   // ---- document paper theme (rendered via data-markdown-theme) ----
   ipcMain.handle(MARKDOWN_CHANNELS.getMarkdownTheme, async (): Promise<MarkdownTheme> => {
@@ -1206,14 +1213,7 @@ function registerMarkdownIpc(): void {
     MARKDOWN_CHANNELS.setMarkdownTheme,
     async (_e, theme: unknown): Promise<MarkdownTheme> => {
       const normalized = normalizeMarkdownTheme(theme)
-      let file: Record<string, unknown>
-      try {
-        file = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
-      } catch {
-        file = {}
-      }
-      file.markdownTheme = normalized
-      await atomicWriteFile(imageHostConfigPath(), Buffer.from(JSON.stringify(file, null, 2)))
+      await settingsFile.set('markdownTheme', normalized)
       return normalized
     },
   )
@@ -1232,14 +1232,7 @@ function registerMarkdownIpc(): void {
     MARKDOWN_CHANNELS.setMarkdownPageSize,
     async (_e, size: unknown): Promise<MarkdownPageSize> => {
       const normalized = normalizeMarkdownPageSize(size)
-      let file: Record<string, unknown>
-      try {
-        file = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
-      } catch {
-        file = {}
-      }
-      file.markdownPageSize = normalized
-      await atomicWriteFile(imageHostConfigPath(), Buffer.from(JSON.stringify(file, null, 2)))
+      await settingsFile.set('markdownPageSize', normalized)
       return normalized
     },
   )
@@ -1256,8 +1249,9 @@ function registerMarkdownIpc(): void {
         return { ok: false, error: 'missing image data' }
       if (data.base64.length > Math.ceil(MAX_PASTED_IMAGE_BYTES / 3) * 4)
         return { ok: false, error: 'image too large' }
-      const config = await readImageHostConfig()
-      if (!isImageHostUsable(config)) return { ok: false, error: 'no usable image host configured' }
+      // a host whose key cannot be read counts as not configured
+      const { config, usable } = await imageHostStore().load()
+      if (!usable) return { ok: false, error: 'no usable image host configured' }
       return uploadImageToHost(config, {
         bytes: Buffer.from(data.base64, 'base64'),
         ext,
@@ -1280,13 +1274,14 @@ function registerMarkdownIpc(): void {
       if (typeof src !== 'string') return null
       if (/^https?:/i.test(src)) return readRemoteImage(src)
       const docPath = savePathByWc.get(e.sender.id)
-      if (!docPath || /^[a-z][a-z0-9+.-]*:/i.test(src)) return null
-      const target = await resolveSafeRelativeImagePath(docPath, src)
-      if (!target) return null
+      const path = localImagePath(src, docPath ? dirname(docPath) : null)
+      if (path === null) return null
+      const target = resolve(path)
       const mime = EXPORT_IMAGE_MIME_BY_EXT[extname(target).toLowerCase()]
       if (!mime || !existsSync(target)) return null
       try {
-        return { base64: (await readFile(target)).toString('base64'), mime }
+        const served = await servedImagePath(target)
+        return served ? { base64: (await readFile(served)).toString('base64'), mime } : null
       } catch {
         return null
       }
@@ -1569,6 +1564,7 @@ export function createMarkdownView(openPath?: string | null): WebContentsView {
       sandbox: true,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
   grantAndTrack(view.webContents, openPath)
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'markdown'))
   return view
@@ -1576,6 +1572,11 @@ export function createMarkdownView(openPath?: string | null): WebContentsView {
 
 /** Standalone window mode: `npm run dev -w @genoffice/markdown`, md path passed via argv */
 export function startMarkdownStandalone(): void {
+  // A development entry: like the shell's unpackaged runs it keeps to Chromium's
+  // mock keychain on macOS, so that the image host key (safeStorage) never
+  // creates or reads an item in the developer's real keychain.
+  if (process.platform === 'darwin' && !app.isPackaged)
+    app.commandLine.appendSwitch('use-mock-keychain')
   registerRendererScheme()
   installNavigationGuard(app)
   installContextMenu(app, () => contextMenuLabels(getUiLang()))

@@ -14,14 +14,17 @@ import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/ribbon-collapse.css'
 import '@genoffice/ui/ribbon-edge-scroll.css'
+import '@genoffice/ui/ribbon-menu.css'
 import '@genoffice/ui/markdown.css'
 import 'katex/dist/katex.min.css'
 import '@genoffice/ui/ai-panel-prefs.css'
 import '@genoffice/ui/ai-scope-quote.css'
 import '@genoffice/ui/ai-panel-look.css'
 import '@genoffice/ui/ai-composer.css'
+import '@genoffice/ui/ai-ask-popover.css'
 import '@genoffice/ui/image-viewer.css'
 import '@univerjs/preset-sheets-core/lib/index.css'
+import '@genoffice/ui/dialog-base.css'
 
 import { App } from './App'
 import {
@@ -35,6 +38,16 @@ import { separatorsForLocale, setNumberSeparators } from './number-separators'
 import { setRegionalFormat } from './regional-format'
 import type { DocTheme, UiTheme } from '../shared/desktop-api'
 import './styles.css'
+import '@genoffice/ui/dialog.css'
+import './dialogs.css'
+import './dialogs-format.css'
+import './dialogs-page.css'
+import './dialogs-data.css'
+import './dialogs-insert.css'
+import './dialogs-tools.css'
+import './dialogs-objects.css'
+import './dialogs-engine.css'
+import { installEngineDialogs } from './engine-dialogs'
 
 if (import.meta.hot) {
   import.meta.hot.on('vite:beforeUpdate', ({ updates }) => {
@@ -50,6 +63,7 @@ if (!root) throw new Error('Missing application root.')
 
 installScreenTips()
 installDialogDrag()
+installEngineDialogs()
 installCanvasFontFallback()
 
 function applyTheme(theme: UiTheme): void {

@@ -91,7 +91,9 @@ async function clickMenu(app: ElectronApplication, path: string[]) {
 }
 
 async function pictureItem(page: Page, label: RegExp) {
-  const img = page.locator('.doc-page[contenteditable="true"] img').first()
+  const img = page
+    .locator('.doc-page[contenteditable="true"] img:not(.ProseMirror-separator)')
+    .first()
   await img.click({ button: 'right' })
   const menu = page.locator('.ctx-menu')
   await menu.waitFor({ timeout: 15_000 })
@@ -121,7 +123,9 @@ test('a picture is cropped to its content, described, sized and turned from its 
     const { app } = launched
     const page = await waitForPageWithUrl(app, '://docs/')
     await ready(page)
-    const img = page.locator('.doc-page[contenteditable="true"] img').first()
+    const img = page
+      .locator('.doc-page[contenteditable="true"] img:not(.ProseMirror-separator)')
+      .first()
     await expect(img).toBeVisible({ timeout: 30_000 })
     // polled: the picture's element is replaced when its bytes or size change
     const shown = async () => {
@@ -174,6 +178,12 @@ test('a picture is cropped to its content, described, sized and turned from its 
 
     await pictureItem(page, /^Format Picture/)
     await expect(page.locator('.ribbon-tab.active')).toHaveText('Picture Format')
+    // the pane shows the picture's values, as the dialog left them
+    const pane = page.locator('.picture-format-pane')
+    await expect(pane.getByLabel('Height', { exact: true })).toHaveValue(/^(1"|2\.54 cm)$/)
+    await expect(pane.getByLabel('Rotate', { exact: true })).toHaveValue(/^90/)
+    await pane.getByRole('button', { name: 'Close' }).click()
+    await expect(pane).toHaveCount(0)
 
     await saveFromMenu(app)
     await expect
@@ -207,7 +217,9 @@ test('a picture is cropped to its content, described, sized and turned from its 
   try {
     const page = await waitForPageWithUrl(launched.app, '://docs/')
     await ready(page)
-    await expect(page.locator('.doc-page[contenteditable="true"] img').first()).toBeVisible({
+    await expect(
+      page.locator('.doc-page[contenteditable="true"] img:not(.ProseMirror-separator)').first(),
+    ).toBeVisible({
       timeout: 30_000,
     })
     await pictureItem(page, /^View Alt Text/)

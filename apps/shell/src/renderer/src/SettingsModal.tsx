@@ -3,12 +3,15 @@ import type { ReactNode } from 'react'
 import {
   AI_CUSTOM_FONT_MAX_PX,
   AI_CUSTOM_FONT_MIN_PX,
+  AI_REPLY_STYLES,
+  AI_REPLY_STYLE_LABELS,
   DEFAULT_AI_PANEL_PREFS,
   Dropdown,
+  NumberSpin,
   aiPanelFontPx,
   clampAiCustomFontSize,
 } from '@genoffice/ui'
-import type { AiFontSize, AiPanelPrefs, AiPanelSide } from '@genoffice/ui'
+import type { AiFontSize, AiPanelPrefs, AiPanelSide, AiReplyStyle } from '@genoffice/ui'
 import { getProviderAdapter, liveModelList, thinkingShapeFor } from '@genoffice/ai-provider/browser'
 import type {
   DecisionEndpoint,
@@ -181,10 +184,10 @@ function CustomFontSizeInput({
     if (px !== null && px !== value) onCommit(px)
   }
   return (
-    <label className="set-num">
+    <NumberSpin unit="px">
       <input
         type="number"
-        className="set-input set-num-input"
+        className="set-num-input"
         aria-label={label}
         min={AI_CUSTOM_FONT_MIN_PX}
         max={AI_CUSTOM_FONT_MAX_PX}
@@ -209,19 +212,19 @@ function CustomFontSizeInput({
           if (e.key === 'Enter') e.currentTarget.blur()
         }}
       />
-      <span className="set-num-unit">px</span>
-    </label>
+    </NumberSpin>
   )
 }
 
 export type SectionId =
-  'account' | 'aiModel' | 'aiMedia' | 'general' | 'integrations' | 'skills' | 'about'
+  'account' | 'aiModel' | 'aiMedia' | 'general' | 'voice' | 'integrations' | 'skills' | 'about'
 
 const SECTIONS: readonly { id: SectionId; labelKey: StringKey }[] = [
   { id: 'account', labelKey: 'setSecAccount' },
   { id: 'aiModel', labelKey: 'setSecAiModel' },
   { id: 'aiMedia', labelKey: 'setSecAiMedia' },
   { id: 'general', labelKey: 'setSecGeneral' },
+  { id: 'voice', labelKey: 'setSecVoice' },
   { id: 'integrations', labelKey: 'setSecIntegrations' },
   { id: 'skills', labelKey: 'setSecSkills' },
   { id: 'about', labelKey: 'setSecAbout' },
@@ -301,6 +304,27 @@ function SectionIcon({ id }: { id: SectionId }) {
       </svg>
     )
   }
+  if (id === 'voice') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect
+          x="5.8"
+          y="1.8"
+          width="4.4"
+          height="7.6"
+          rx="2.2"
+          stroke="currentColor"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M3.4 7.6a4.6 4.6 0 0 0 9.2 0M8 12.2v2"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
+      </svg>
+    )
+  }
   if (id === 'general') {
     return (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -321,6 +345,67 @@ function SectionIcon({ id }: { id: SectionId }) {
       <path d="M8 7.4v3.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
       <circle cx="8" cy="5.1" r="0.8" fill="currentColor" />
     </svg>
+  )
+}
+
+/** Password input with an eye toggle so the reader can check what key is stored. */
+function SecretInput({
+  id,
+  value,
+  placeholder,
+  onChange,
+}: {
+  id: string
+  value: string
+  placeholder?: string
+  onChange: (value: string) => void
+}): React.JSX.Element {
+  const { t } = useI18n()
+  const [shown, setShown] = useState(false)
+  const label = shown ? t('setHideApiKey') : t('setShowApiKey')
+  return (
+    <div className="set-secret-wrap">
+      <input
+        id={id}
+        className="set-input"
+        type={shown ? 'text' : 'password'}
+        value={value}
+        placeholder={placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => onChange(e.target.value.trim())}
+      />
+      <button
+        type="button"
+        className="set-secret-toggle"
+        aria-label={label}
+        title={label}
+        aria-pressed={shown}
+        onClick={() => setShown((v) => !v)}
+      >
+        {shown ? (
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M3 3l18 18M10.6 10.6a3 3 0 0 0 4.2 4.2M9.9 5.2A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C4 8.3 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 4.3-.9"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        ) : (
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
+          </svg>
+        )}
+      </button>
+    </div>
   )
 }
 
@@ -626,12 +711,24 @@ function AiModelPane({ t }: { t: TFunc }) {
     setSettings(removeCustomEndpoint(settings, endpoint.id))
     touch()
   }
-  /** Commit the output-cap input: clamp what was typed and drop a no-op edit */
+  /**
+   * Commit the output-cap input. An emptied field puts the cap back to unset; a number is
+   * clamped and stored even when it is the default, since a set cap is kept where an
+   * unset one may be raised.
+   */
   const commitMaxTokens = () => {
     if (maxTokensDraft === null) return
     setMaxTokensDraft(null)
-    const next = clampMaxOutputTokens(Number.parseInt(maxTokensDraft, 10))
-    if (next === (settings.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS)) return
+    const typed = Number.parseInt(maxTokensDraft, 10)
+    if (!Number.isFinite(typed)) {
+      if (settings.maxOutputTokens === undefined) return
+      const { maxOutputTokens: _unset, ...rest } = settings
+      setSettings(rest)
+      touch()
+      return
+    }
+    const next = clampMaxOutputTokens(typed)
+    if (next === settings.maxOutputTokens) return
     setSettings({ ...settings, maxOutputTokens: next })
     touch()
   }
@@ -837,28 +934,27 @@ function AiModelPane({ t }: { t: TFunc }) {
       {thinkingLevels.length > 0 && provider !== 'oxeegen' ? (
         <div className="set-field">
           <div className="set-field-text">
-            <label className="set-field-label" htmlFor="set-ai-thinking">
-              {t('setAiThinking')}
-            </label>
+            <label className="set-field-label">{t('setAiThinking')}</label>
           </div>
-          <select
-            id="set-ai-thinking"
-            className="set-input"
+          <Dropdown
+            className="set-dd"
+            typeToPick
             value={thinkingValue}
-            onChange={(e) => {
+            ariaLabel={t('setAiThinking')}
+            options={[
+              { value: '', label: t('setAiThinkingDefault') },
+              ...thinkingLevels.map((level) => ({
+                value: level as string,
+                label: level === 'none' ? t('setAiSwitchOff') : level,
+              })),
+            ]}
+            onPick={(level) => {
               const thinking = { ...(config.thinking ?? {}) }
-              if (e.target.value === '') delete thinking[config.model]
-              else thinking[config.model] = e.target.value
+              if (level === '') delete thinking[config.model]
+              else thinking[config.model] = level
               updateConfig({ thinking: Object.keys(thinking).length > 0 ? thinking : undefined })
             }}
-          >
-            <option value="">{t('setAiThinkingDefault')}</option>
-            {thinkingLevels.map((level) => (
-              <option key={level} value={level}>
-                {level === 'none' ? t('setAiSwitchOff') : level}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       ) : null}
       {isCodex ? (
@@ -897,15 +993,12 @@ function AiModelPane({ t }: { t: TFunc }) {
                 <div className="set-field-desc">{t('setAiKeyHint')}</div>
               </div>
             </div>
-            <input
+            <SecretInput
+              key={`${provider}:${endpoint?.id ?? ''}`}
               id="set-ai-key"
-              className="set-input"
-              type="password"
               value={config.apiKey}
               placeholder={meta?.keyPlaceholder ?? 'API Key'}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(e) => updateConfig({ apiKey: e.target.value.trim() })}
+              onChange={(v) => updateConfig({ apiKey: v })}
             />
           </div>
           <div className="set-field">
@@ -1056,33 +1149,35 @@ function AiModelPane({ t }: { t: TFunc }) {
                     <div className="set-field-desc">{t('setAiEndpointIdleTimeoutHint')}</div>
                   </div>
                 </div>
-                <input
-                  id="set-ai-endpoint-idle"
-                  className="set-input set-num-input"
-                  type="number"
-                  min={1}
-                  max={IDLE_TIMEOUT_MAX_SECONDS}
-                  step={10}
-                  value={
-                    endpoint.idleTimeoutMs === undefined
-                      ? ''
-                      : Math.round(endpoint.idleTimeoutMs / 1000)
-                  }
-                  placeholder="180"
-                  onChange={(e) => {
-                    const raw = e.target.value.trim()
-                    if (!raw) {
-                      clearEndpointProfileKey('idleTimeoutMs')
-                      return
+                <NumberSpin>
+                  <input
+                    id="set-ai-endpoint-idle"
+                    className="set-num-input"
+                    type="number"
+                    min={0}
+                    max={IDLE_TIMEOUT_MAX_SECONDS}
+                    step={10}
+                    value={
+                      endpoint.idleTimeoutMs === undefined
+                        ? ''
+                        : Math.round(endpoint.idleTimeoutMs / 1000)
                     }
-                    const seconds = Number.parseInt(raw, 10)
-                    if (!Number.isFinite(seconds)) return
-                    updateEndpointProfile({
-                      idleTimeoutMs:
-                        Math.max(1, Math.min(IDLE_TIMEOUT_MAX_SECONDS, seconds)) * 1000,
-                    })
-                  }}
-                />
+                    placeholder="180"
+                    onChange={(e) => {
+                      const raw = e.target.value.trim()
+                      if (!raw) {
+                        clearEndpointProfileKey('idleTimeoutMs')
+                        return
+                      }
+                      const seconds = Number.parseInt(raw, 10)
+                      if (!Number.isFinite(seconds)) return
+                      updateEndpointProfile({
+                        idleTimeoutMs:
+                          Math.max(1, Math.min(IDLE_TIMEOUT_MAX_SECONDS, seconds)) * 1000,
+                      })
+                    }}
+                  />
+                </NumberSpin>
               </div>
               <div className="set-field">
                 <div className="set-field-text">
@@ -1155,17 +1250,19 @@ function AiModelPane({ t }: { t: TFunc }) {
             <div className="set-field-desc">{t('setAiMaxTokensDesc')}</div>
           </div>
         </div>
-        <input
-          id="set-ai-max-tokens"
-          className="set-input"
-          type="number"
-          min={MIN_MAX_OUTPUT_TOKENS}
-          max={MAX_MAX_OUTPUT_TOKENS}
-          step={1024}
-          value={maxTokensDraft ?? String(settings.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS)}
-          onChange={(e) => setMaxTokensDraft(e.target.value)}
-          onBlur={commitMaxTokens}
-        />
+        <NumberSpin>
+          <input
+            id="set-ai-max-tokens"
+            className="set-num-input"
+            type="number"
+            min={MIN_MAX_OUTPUT_TOKENS}
+            max={MAX_MAX_OUTPUT_TOKENS}
+            step={1024}
+            value={maxTokensDraft ?? String(settings.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS)}
+            onChange={(e) => setMaxTokensDraft(e.target.value)}
+            onBlur={commitMaxTokens}
+          />
+        </NumberSpin>
       </div>
       )}
       {/* OxeeOffice brand hook: no Genspark cloud tools switch (there is no Genspark sign-in) */}
@@ -1371,6 +1468,7 @@ function AiMediaPane({
               search.provider === 'genspark'
                 ? ''
                 : (search.providers[search.provider]?.apiKey ?? ''),
+            baseUrl: search.provider === 'gensearch' ? search.providers.gensearch.baseUrl : '',
           }) ?? Promise.resolve(fallback),
       ],
       ['image', () => vendorCheck(media.imageProvider)],
@@ -1532,16 +1630,7 @@ function AiMediaPane({
           <div className="set-field-desc">{t('setAiKeyHint')}</div>
         </div>
       </div>
-      <input
-        id={id}
-        className="set-input"
-        type="password"
-        value={value}
-        placeholder={placeholder}
-        spellCheck={false}
-        autoComplete="off"
-        onChange={(e) => onChange(e.target.value.trim())}
-      />
+      <SecretInput key={id} id={id} value={value} placeholder={placeholder} onChange={onChange} />
     </div>
   )
 
@@ -1673,8 +1762,8 @@ function AiMediaPane({
   }
 
   const searchMeta = searchCatalog.find((m) => m.id === search.provider)
-  const searchKey =
-    search.provider === 'genspark' ? '' : (search.providers[search.provider]?.apiKey ?? '')
+  const keyedSearchProvider = search.provider === 'genspark' ? null : search.provider
+  const searchKey = keyedSearchProvider ? (search.providers[keyedSearchProvider]?.apiKey ?? '') : ''
 
   return (
     <>
@@ -1702,23 +1791,43 @@ function AiMediaPane({
             ? OXEEGEN_SEARCH_HINT
             : search.provider === 'genspark'
             ? t('setAiSearchGensparkHint')
-            : search.provider === 'parallel'
-              ? t('setAiSearchParallelHint')
-              : search.provider === 'keenable'
-                ? t('setAiSearchKeenableHint')
-                : search.provider === 'serply'
-                  ? t('setAiSearchSerplyHint')
-                  : search.provider === 'searchapi'
-                    ? t('setAiSearchSearchApiHint')
-                    : searchMeta?.imageSearch
-                      ? t('setAiSearchSerperHint')
-                      : t('setAiSearchTavilyHint')}
+            : search.provider === 'gensearch'
+              ? t('setAiSearchGenSearchHint')
+              : search.provider === 'parallel'
+                ? t('setAiSearchParallelHint')
+                : search.provider === 'keenable'
+                  ? t('setAiSearchKeenableHint')
+                  : search.provider === 'serply'
+                    ? t('setAiSearchSerplyHint')
+                    : search.provider === 'searchapi'
+                      ? t('setAiSearchSearchApiHint')
+                      : searchMeta?.imageSearch
+                        ? t('setAiSearchSerperHint')
+                        : t('setAiSearchTavilyHint')}
         </div>
-        {search.provider !== 'genspark' &&
+        {search.provider === 'gensearch' &&
+          textRow(
+            'set-ai-search-gensearch-url',
+            'setAiSearchGenSearchUrl',
+            search.providers.gensearch.baseUrl ?? '',
+            'http://127.0.0.1:8199',
+            (v) =>
+              setSearch({
+                ...search,
+                providers: {
+                  ...search.providers,
+                  gensearch: { ...search.providers.gensearch, baseUrl: v },
+                },
+              }),
+          )}
+        {keyedSearchProvider &&
           keyRow('set-ai-search-key', searchKey, searchMeta?.keyPlaceholder ?? 'API Key', (v) =>
             setSearch({
               ...search,
-              providers: { ...search.providers, [search.provider]: { apiKey: v } },
+              providers: {
+                ...search.providers,
+                [keyedSearchProvider]: { ...search.providers[keyedSearchProvider], apiKey: v },
+              },
             }),
           )}
       </section>
@@ -1910,6 +2019,7 @@ export function SettingsModal({
   const { lang, setLang, t } = useI18n()
   // OxeeOffice brand hook: no Account page, open on AI Model
   const [section, setSection] = useState<SectionId>(initialSettingsSection(target?.section ?? 'account'))
+  const replyStyleLabels = AI_REPLY_STYLE_LABELS[lang] ?? AI_REPLY_STYLE_LABELS.en
   const navRef = useRef<HTMLElement | null>(null)
   const navPill = useSlidingIndicator(navRef, '.set-nav-item.active', section)
   useEffect(() => {
@@ -2126,7 +2236,12 @@ export function SettingsModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="set-dialog" role="dialog" aria-modal="true" aria-label={t('settings')}>
+      <div
+        className="set-dialog gs-controls"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('settings')}
+      >
         <div className="set-header">
           <h2 className="set-title">{t('settings')}</h2>
           <button className="set-close" onClick={onClose} aria-label={t('cancel')}>
@@ -2389,6 +2504,21 @@ export function SettingsModal({
                 </div>
                 <div className="set-field">
                   <div className="set-field-text">
+                    <label className="set-field-label">{replyStyleLabels.title}</label>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={aiPrefs.replyStyle}
+                    ariaLabel={replyStyleLabels.title}
+                    options={AI_REPLY_STYLES.map((style) => ({
+                      value: style,
+                      label: replyStyleLabels[style],
+                    }))}
+                    onPick={(v) => updateAiPrefs({ replyStyle: v as AiReplyStyle })}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
                     <div className="set-field-stack">
                       <div className="set-field-label">{t('setAiSpellcheck')}</div>
                       <div className="set-field-desc">{t('setAiSpellcheckDesc')}</div>
@@ -2538,26 +2668,25 @@ export function SettingsModal({
                 <div className="set-field">
                   <div className="set-field-text">
                     <div className="set-field-stack">
-                      <label className="set-field-label" htmlFor="set-pdf-default-zoom">
-                        {t('setPdfDefaultZoom')}
-                      </label>
+                      <label className="set-field-label">{t('setPdfDefaultZoom')}</label>
                       <div className="set-field-desc">{t('setPdfDefaultZoomDesc')}</div>
                     </div>
                   </div>
-                  <select
-                    id="set-pdf-default-zoom"
-                    className="set-input"
+                  <Dropdown<PdfDefaultZoom>
+                    className="set-dd"
+                    typeToPick
                     value={pdfDefaultZoom}
-                    onChange={(e) => {
-                      const next = e.target.value as PdfDefaultZoom
+                    ariaLabel={t('setPdfDefaultZoom')}
+                    options={[
+                      { value: 'width', label: t('setPdfDefaultZoomWidth') },
+                      { value: 'page', label: t('setPdfDefaultZoomPage') },
+                      { value: 'last', label: t('setPdfDefaultZoomLast') },
+                    ]}
+                    onPick={(next) => {
                       setPdfDefaultZoom(next)
                       void window.aiOffice.setPdfDefaultZoom?.(next).then(setPdfDefaultZoom)
                     }}
-                  >
-                    <option value="width">{t('setPdfDefaultZoomWidth')}</option>
-                    <option value="page">{t('setPdfDefaultZoomPage')}</option>
-                    <option value="last">{t('setPdfDefaultZoomLast')}</option>
-                  </select>
+                  />
                 </div>
                 <div className="set-field">
                   <div className="set-field-text">
@@ -2704,9 +2833,9 @@ export function SettingsModal({
                   />
                 </div>
                 )}
-                <VoiceSettingsSection t={t} />
               </>
             )}
+            {section === 'voice' && <VoiceSettingsSection t={t} languages={LANG_OPTIONS} />}
             {section === 'integrations' && (
               <IntegrationsPane t={t} onStatus={(st) => onSkillUpdateDue?.(skillUpdateDue(st))} />
             )}

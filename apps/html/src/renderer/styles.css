@@ -24,6 +24,8 @@
   --hx-shadow-soft: rgb(0 0 0 / 9%);
   --hx-shimmer-base: #666666;
   --hx-shimmer-hi: #d9d9d9;
+  --hx-stage-line: #c9cdd3;
+  --hx-stage-block: #dfe2e7;
   --hx-pop-shadow: 0 8px 24px rgb(0 0 0 / 18%);
   --hx-tip-shadow: 0 4px 6px rgb(0 0 0 / 10%);
   --hx-code-bg: #f6f8fa;
@@ -57,6 +59,8 @@
   --hx-shadow-soft: rgb(0 0 0 / 35%);
   --hx-shimmer-base: #9a9a9a;
   --hx-shimmer-hi: #3a3a3a;
+  --hx-stage-line: #5a5a5a;
+  --hx-stage-block: #4a4a4a;
   --hx-pop-shadow: 0 8px 24px rgb(0 0 0 / 55%);
   --hx-tip-shadow: 0 4px 6px rgb(0 0 0 / 40%);
   --hx-code-bg: #23272e;
@@ -95,6 +99,8 @@
     --hx-shadow-soft: rgb(0 0 0 / 35%);
     --hx-shimmer-base: #9a9a9a;
     --hx-shimmer-hi: #3a3a3a;
+    --hx-stage-line: #5a5a5a;
+    --hx-stage-block: #4a4a4a;
     --hx-pop-shadow: 0 8px 24px rgb(0 0 0 / 55%);
     --hx-tip-shadow: 0 4px 6px rgb(0 0 0 / 40%);
     --hx-code-bg: #23272e;
@@ -431,12 +437,11 @@ html.genoffice-popover-open .ribbon-tabs {
   background: transparent;
 }
 
-/* ---- split buttons (Genspark AI, Pictures): Word's pill ----
+/* ---- split buttons (Genspark AI, Pictures): as in Docs ----
  * Glyph + caption run the command; the ⌄ is its own 14px target flush
- * against the glyph plate and exactly as tall. Only the outer corners round;
- * hovering either half washes both, the half under the pointer (or whose
- * menu is open) takes the pressed tint, and the whole pill stays lit while
- * the menu is open. */
+ * against the glyph plate and exactly as tall. Only the half under the pointer
+ * lights up, on its own round plate; the ⌄ stays pressed while its menu is
+ * open. */
 .ribbon-body .rb-big-split {
   display: flex;
   flex-direction: row;
@@ -445,10 +450,6 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .ribbon-body .rb-big-split > .rb-big {
   padding-right: 4px;
-}
-
-.ribbon-body .rb-big-split > .rb-big .rb-big-icon {
-  border-radius: 5px 0 0 5px;
 }
 
 .rb-big-split-caret {
@@ -462,7 +463,7 @@ html.genoffice-popover-open .ribbon-tabs {
   margin: 3px 0 0;
   padding: 0;
   border: none;
-  border-radius: 0 5px 5px 0;
+  border-radius: 5px;
   background: none;
   cursor: pointer;
 }
@@ -476,23 +477,18 @@ html.genoffice-popover-open .ribbon-tabs {
   cursor: default;
 }
 
-.ribbon-body .rb-big-split:hover > .rb-big:not(:disabled) .rb-big-icon,
-.ribbon-body .rb-big-split:hover > .rb-big-split-caret:not(:disabled) {
+.ribbon-body .rb-big-split > .rb-big:hover:not(:disabled) .rb-big-icon,
+.ribbon-body .rb-big-split > .rb-big-split-caret:hover:not(:disabled) {
   background: var(--toolbar-hover);
 }
 
-.ribbon-body .rb-big-split > .rb-big:hover:not(:disabled) .rb-big-icon,
-.ribbon-body .rb-big-split > .rb-big-split-caret:hover:not(:disabled),
-.ribbon-body .rb-big-split > .rb-big-split-caret.active {
+.ribbon-body .rb-big-split > .rb-big-split-caret.active,
+.ribbon-body .rb-big-split > .rb-big-split-caret.active:hover:not(:disabled) {
   background: var(--toolbar-pressed);
 }
 
-.ribbon-body .rb-big-split:has(> .rb-big-split-caret.active) > .rb-big:not(:disabled) .rb-big-icon {
-  background: var(--toolbar-hover);
-}
-
 /* Genspark AI: its caption is wider than its glyph, so glyph and ⌄ sit side
-   by side as one pill and the caption centres under both (Docs' rb-ai-split);
+   by side and the caption centres under both (Docs' rb-ai-split);
    the glyph button stays one target (display: contents keeps its glyph and
    caption inside it for clicks and :hover) and the grid takes the 3px drop */
 .ribbon-body .rb-ai-split {
@@ -811,106 +807,6 @@ html.genoffice-popover-open .ribbon-tabs {
 .source-ctx-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-
-/* ---- redact dialog ---- */
-
-.redact-dialog-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-bg-overlay);
-}
-
-.redact-dialog {
-  width: 380px;
-  max-width: calc(100vw - 32px);
-  box-sizing: border-box;
-  padding: 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-  box-shadow: var(--shadow-modal-strong);
-}
-
-.redact-dialog-title {
-  margin: 0 0 6px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.redact-dialog-desc {
-  margin: 0 0 12px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-dim);
-}
-
-/* the marker as the model will see it, live as the label is typed */
-.redact-dialog-preview {
-  margin-bottom: 8px;
-  padding: 7px 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-8);
-  background: var(--surface-subtle);
-  color: var(--text);
-  font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
-  word-break: break-all;
-}
-
-.redact-dialog-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-8);
-  background: var(--color-bg-page);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  outline: none;
-}
-
-.redact-dialog-input:focus {
-  border-color: var(--accent);
-}
-
-.redact-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.redact-dialog-btn {
-  padding: 6px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.redact-dialog-btn:hover:not(:disabled) {
-  background: var(--hover);
-}
-
-.redact-dialog-btn.primary {
-  background: var(--color-btn-primary);
-  border-color: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
-  font-weight: 600;
-}
-
-.redact-dialog-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* ---- status bar: the suite's 28px band (STATUS_BAR / STATUS_FONT) ----
@@ -1880,145 +1776,6 @@ html.genoffice-popover-open .ribbon-tabs {
   cursor: pointer;
 }
 
-/* anchored ask popover (shared look with docs/slides, markdown tokens) */
-.ai-ask-pop {
-  position: fixed;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-  box-shadow: var(--hx-pop-shadow);
-}
-
-.ai-ask-pop-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.ai-ask-pop-close:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ai-ask-pop-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.ai-ask-pop-title {
-  padding-right: 24px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.ai-ask-pop-sub {
-  margin-top: -4px;
-  font-size: 11.5px;
-  color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-ask-pop-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-8);
-  background: var(--color-bg-page);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 13px;
-  outline: none;
-}
-
-.ai-ask-pop-input:focus {
-  border-color: var(--accent);
-}
-
-.ai-ask-pop-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.ai-ask-chip {
-  padding: 3px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.ai-ask-chip:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ai-ask-pop-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.ai-ask-cancel,
-.ai-ask-confirm {
-  padding: 5px 12px;
-  border-radius: var(--radius-6);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.ai-ask-cancel {
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-
-.ai-ask-cancel:hover {
-  background: var(--hover);
-}
-
-.ai-ask-cancel:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.ai-ask-confirm {
-  border: 1px solid transparent;
-  background: var(--color-ai-action);
-  color: var(--color-ai-action-text);
-}
-
-.ai-ask-confirm:hover:not(:disabled) {
-  background: var(--color-ai-action-hover);
-}
-
-.ai-ask-confirm:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 /* ---- queue card above the composer ---- */
 
 .ai-queue {
@@ -2546,7 +2303,6 @@ html.genoffice-popover-open .ribbon-tabs {
 .ai-clarify-other:focus {
   outline: none;
   border-color: var(--color-btn-primary);
-  box-shadow: 0 0 0 3px var(--hx-focus-ring);
 }
 
 /* Footer actions */
@@ -3188,14 +2944,6 @@ input.brief-prop {
   cursor: pointer;
 }
 
-.brief-prop-check input {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--color-btn-primary);
-}
-
 /* The page structure: each section is one framed row — its number, its name,
    and one line of what goes in it. That line grows in place while it is being
    edited, and closes a moment after the caret leaves (see BriefCard), so a
@@ -3547,6 +3295,284 @@ textarea.brief-section-desc {
   width: 390px;
 }
 
+/* ---- start screen: what the canvas of a new, still empty page offers ---- */
+
+.hx-start {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  overflow: auto;
+  container-type: inline-size;
+  outline: none;
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* the empty canvas while the AI works, worded and moving like the panel's own status line */
+.hx-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.hx-stage-wait,
+.hx-stage .ai-typing-label {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.hx-stage-wait {
+  color: var(--text-secondary);
+}
+
+.hx-stage-art {
+  width: 96px;
+  height: 72px;
+  overflow: visible;
+}
+
+.hx-stage-frame {
+  fill: var(--surface);
+  stroke: var(--hx-stage-line);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 0.3s,
+    transform 0.5s cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+/* no page yet, so no frame: it comes with the plan */
+[data-stage='thinking'] .hx-stage-frame,
+[data-stage='answer'] .hx-stage-frame {
+  opacity: 0;
+  transform: scale(0.8);
+}
+
+.hx-stage-ask {
+  fill: none;
+  stroke: var(--text-tertiary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+[data-stage='answer'] .hx-stage-ask {
+  opacity: 1;
+}
+
+/* the same three shapes throughout: dots, then the drawn plan, then the page's blocks */
+.hx-stage-block {
+  fill: var(--hx-stage-line);
+  stroke: transparent;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition-property: x, y, width, height, rx, fill, stroke, opacity;
+  transition-duration: 0.5s, 0.5s, 0.5s, 0.5s, 0.5s, 0.3s, 0.3s, 0.3s;
+  transition-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+[data-stage='thinking'] .hx-stage-block {
+  animation: hx-stage-rise 1.5s ease-in-out infinite;
+}
+
+[data-stage='thinking'] .hx-stage-block:nth-of-type(2) {
+  animation-delay: 180ms;
+}
+
+[data-stage='thinking'] .hx-stage-block:nth-of-type(3) {
+  animation-delay: 360ms;
+}
+
+[data-stage='answer'] .hx-stage-block {
+  opacity: 0;
+}
+
+[data-stage='confirm'] .hx-stage-block,
+.hx-stage-slot {
+  fill: transparent;
+  stroke: var(--text-tertiary);
+  stroke-dasharray: 2.5 2.5;
+}
+
+.hx-stage-slot {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+[data-stage='writing'] .hx-stage-slot:not(.filled) {
+  opacity: 1;
+}
+
+/* the plan is filled in block by block; CanvasStage then has them trade places */
+[data-stage='writing'] .hx-stage-block {
+  fill: var(--hx-stage-block);
+  stroke: var(--hx-stage-block);
+  stroke-width: 1.5;
+  transition: none 0.42s cubic-bezier(0.3, 1.25, 0.5, 1);
+  transition-property: x, y, width, height;
+  animation: hx-stage-fill 0.5s cubic-bezier(0.34, 1.5, 0.64, 1) backwards;
+}
+
+[data-stage='writing'] .hx-stage-block:nth-of-type(1) {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+[data-stage='writing'] .hx-stage-block:nth-of-type(2) {
+  animation-delay: 220ms;
+}
+
+[data-stage='writing'] .hx-stage-block:nth-of-type(3) {
+  animation-delay: 440ms;
+}
+
+@keyframes hx-stage-rise {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    fill: var(--hx-stage-line);
+  }
+  30% {
+    transform: translateY(-5px);
+    fill: var(--accent);
+  }
+}
+
+@keyframes hx-stage-fill {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-stage .hx-stage-block,
+  .hx-stage-frame,
+  .hx-stage-slot,
+  .hx-stage-ask {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* the stage is pinned to ltr for the page; this is chrome, so it mirrors */
+[dir='rtl'] .hx-stage,
+[dir='rtl'] .hx-start {
+  direction: rtl;
+}
+
+/* auto margins centre it and still let a short window scroll to the top */
+.hx-start-body {
+  width: 100%;
+  margin: auto;
+  padding: 32px 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.hx-start-title {
+  margin: 0 0 28px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.hx-start-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 200px));
+  justify-content: center;
+  gap: 16px;
+}
+
+@container (max-width: 420px) {
+  .hx-start-grid {
+    grid-template-columns: minmax(0, 200px);
+  }
+}
+
+.hx-start-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-12);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+
+.hx-start-card:hover {
+  border-color: var(--border);
+  background: var(--surface-subtle);
+}
+
+.hx-start-card:active {
+  background: var(--bg-hover-strong);
+}
+
+.hx-start-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* the same plate as the icons of the AI panel's two modes, beside it */
+.hx-start-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-8);
+  background: var(--accent-soft);
+}
+
+.hx-start-icon svg {
+  fill: none;
+  stroke: var(--accent-dark);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hx-start-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.hx-start-hint {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* holds its line while empty, so the cards stay where they are when it speaks */
+.hx-start-note {
+  min-height: 20px;
+  margin: 20px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
 .hx-float {
   position: absolute;
   z-index: 5;
@@ -3626,38 +3652,44 @@ textarea.brief-section-desc {
   display: inline-flex;
 }
 
+/* one panel round the tabs and the palette, in the ribbon menus' frame */
 .hx-color-pop {
   position: fixed;
   z-index: 40;
+  box-sizing: border-box;
+  width: 260px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
 }
 
 .hx-color-pop .gcp-palette {
-  border-radius: 0 0 8px 8px;
+  width: auto;
+  border: none;
+  border-radius: 5px;
+  box-shadow: none;
 }
 
-.hx-color-pop .gcp-palette:first-child {
-  border-radius: 8px;
+.hx-color-pop .gcp-palette.gcp-palette .gcp-more {
+  border-radius: 0 0 5px 5px;
 }
 
 .hx-color-tabs {
   display: flex;
   gap: 2px;
-  padding: 6px 6px 0;
-  border: 1px solid var(--border-strong);
-  border-bottom: none;
-  border-radius: 8px 8px 0 0;
-  background: var(--surface);
+  padding: 5px 5px 0;
 }
 
 .hx-color-tabs button {
   flex: 1;
-  height: 26px;
+  height: 28px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: none;
   color: var(--text-dim);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -3670,35 +3702,7 @@ textarea.brief-section-desc {
   color: var(--text);
 }
 
-.hx-color-tabs + .gcp-palette {
-  border-top: none;
-}
-
-.hx-color-field {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: 28px;
-  box-sizing: border-box;
-  padding: 0 5px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--surface);
-  cursor: pointer;
-}
-
-.hx-color-field:hover {
-  background: var(--hover);
-}
-
-.hx-color-swatch {
-  flex: 1;
-  height: 16px;
-  border-radius: 3px;
-  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
-}
-
-.hx-color-swatch.none {
+.hx-panel .color-dd-bar.none {
   background: linear-gradient(
     to top right,
     transparent calc(50% - 1px),
@@ -3745,17 +3749,6 @@ textarea.brief-section-desc {
   margin-top: 2px;
 }
 
-.hx-panel-revert,
-.hx-panel-action {
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  background: none;
-  color: var(--text-primary);
-  font-size: 11.5px;
-  padding: 2px 8px;
-  cursor: pointer;
-}
-
 .hx-panel-close {
   width: 22px;
   height: 22px;
@@ -3768,9 +3761,7 @@ textarea.brief-section-desc {
   cursor: pointer;
 }
 
-.hx-panel-close:hover,
-.hx-panel-revert:hover,
-.hx-panel-action:hover {
+.hx-panel-close:hover {
   background: var(--hover);
 }
 
@@ -3793,23 +3784,8 @@ textarea.brief-section-desc {
 }
 
 .hx-panel-lock {
+  flex: none;
   align-self: flex-end;
-  flex: 0 0 auto;
-  height: 28px;
-  width: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: none;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.hx-panel-lock.on {
-  color: var(--accent);
-  border-color: var(--accent);
 }
 
 .hx-panel label {
@@ -3817,21 +3793,6 @@ textarea.brief-section-desc {
   flex-direction: column;
   gap: 3px;
   color: var(--text-dim);
-}
-
-.hx-panel input[type='number'],
-.hx-panel input[type='text'],
-.hx-panel select,
-.hx-panel textarea {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  padding: 5px 7px;
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--text);
-  background: var(--surface);
 }
 
 .hx-panel textarea {
@@ -3887,36 +3848,58 @@ textarea.brief-section-desc {
   flex-direction: column;
 }
 
-/* ── ribbon button menus (Theme directions, Present): anchored + fixed like the
-   link popover, because the ribbon body clips overflow ─────────────────── */
+/* ── ribbon button menus: panel and rows come from
+   @genoffice/ui/ribbon-menu.css; here are the anchor, the two popovers that are
+   not lists (table size, image address) and the fly-out ─────────────────── */
 .rb-menu-wrap {
   display: flex;
-  anchor-name: --rb-menu-anchor;
-  anchor-scope: --rb-menu-anchor;
+  anchor-name: --rb-drop-wrap;
+  anchor-scope: --rb-drop-wrap;
 }
-.rb-menu,
+
+/* as wide as the longest name: a menu short of room then flips to the other
+   side of its button instead of wrapping its rows */
+.rb-menu.layout-menu {
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+
+.rb-menu.layout-menu > button {
+  text-align: start;
+}
+
+/* every glyph spans the row's two lines, so all rows are one height */
+.rb-menu.layout-menu > button > svg {
+  grid-row: 1 / span 2;
+}
+
+.rb-menu :is(.wd-icon, .fl-icon, .rb-ai-glyph) {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.rb-menu .rb-ai-glyph {
+  color: var(--color-brand-secondary);
+}
+
+.rb-url-form,
 .table-picker {
   position: fixed;
-  position-anchor: --rb-menu-anchor;
+  position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
   position-try-fallbacks: flip-inline;
   position-visibility: anchors-visible;
-  z-index: 62;
+  z-index: 60;
+  padding: 8px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   background: var(--surface);
   box-shadow: var(--shadow-menu);
 }
-.rb-menu {
-  min-width: 140px;
-  padding: 4px;
-}
 
 /* Insert: table size picker (hover grid) */
-.table-picker {
-  padding: 8px;
-}
 .table-picker-title {
   margin-bottom: 6px;
   font-size: 12px;
@@ -3942,57 +3925,87 @@ textarea.brief-section-desc {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
-.rb-menu button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 30px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text);
-  font-size: 13px;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.rb-menu button:hover {
-  background: var(--hover);
-}
+
+/* Insert: picture from a web address */
 .rb-url-form {
   display: flex;
   gap: 6px;
   min-width: 320px;
-  padding: 8px;
 }
 .rb-url-form input {
   flex: 1;
+  box-sizing: border-box;
   min-width: 0;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: 4px;
+  outline: none;
   background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 13px;
 }
-.rb-menu .rb-url-submit {
-  width: auto;
+.rb-url-form input:focus {
+  border-color: var(--accent);
+}
+.rb-url-submit {
   flex: 0 0 auto;
+  height: 28px;
   padding: 0 12px;
+  border: none;
+  border-radius: 4px;
   background: var(--accent);
   color: var(--hx-on-accent);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.rb-menu .rb-url-submit:disabled {
-  opacity: 0.5;
+.rb-url-submit:disabled {
+  opacity: 0.4;
   cursor: default;
 }
-.rb-menu button svg {
-  flex-shrink: 0;
-  color: var(--text-muted);
+
+/* Genspark AI ▸ Theme: the row's glyph and name line up with the rows round
+   it, and it stays lit while its directions are out */
+.rb-menu .rb-menu-family {
+  gap: 9px;
+  padding: 6px 8px 6px 9px;
+  anchor-name: --rb-menu-family;
+  anchor-scope: --rb-menu-family;
+}
+
+.rb-menu .rb-menu-family.open {
+  background: var(--hover);
+}
+
+.rb-menu-arrow {
+  flex: none;
+}
+
+/* fixed and anchored to its row, so it can turn to the other side, or grow
+   upwards, where the window ends */
+.rb-menu .rb-submenu {
+  position: fixed;
+  position-anchor: --rb-menu-family;
+  top: calc(anchor(top) - 6px);
+  left: calc(anchor(right) + 4px);
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
+  display: block;
+}
+
+.rb-menu .rb-submenu button {
+  white-space: nowrap;
+}
+
+/* the bridge over the 4px gap, on whichever side the row is */
+.rb-menu .rb-submenu::before {
+  right: -6px;
+  z-index: -1;
+  width: auto;
 }
 
 /* Brief card: style-direction tiles, laid out like an appearance picker — a
@@ -4107,93 +4120,6 @@ textarea.brief-section-desc {
 
 .brief-tile[aria-checked='true'] .brief-tile-name {
   color: var(--color-text-primary);
-}
-
-/* ---- ribbon menus: Docs' fly-out row ----
- * Genspark AI ▸ Theme is a menu row of "16px glyph + name + ▶" whose
- * directions fly out beside it on hover or keyboard focus, as Docs' Chart
- * family menu does. */
-.rb-menu .rb-menu-family {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 8px 0 12px;
-  border-radius: 4px;
-  color: var(--text);
-  font-size: 13px;
-  cursor: default;
-  outline: none;
-}
-
-.rb-menu .rb-menu-family:hover,
-.rb-menu .rb-menu-family:focus-visible,
-.rb-menu .rb-menu-family.open {
-  background: var(--hover);
-}
-
-.rb-menu-label {
-  flex: 1;
-  white-space: nowrap;
-}
-
-.rb-menu-arrow {
-  font-size: 9px;
-  color: var(--text-dim);
-}
-
-.rb-submenu {
-  position: absolute;
-  top: -5px;
-  left: calc(100% + 4px);
-  min-width: 140px;
-  padding: 4px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow-menu);
-}
-
-/* a bridge over the 4px gap so the pointer can cross into the fly-out */
-.rb-submenu::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -6px;
-  width: 6px;
-}
-
-/* menu glyphs draw in the text ink like the band's */
-.rb-menu :is(.wd-icon, .fl-icon, .rb-ai-glyph) {
-  display: block;
-  flex: none;
-  overflow: visible;
-  color: var(--text);
-}
-
-.rb-menu .fl-icon {
-  fill: currentColor;
-}
-
-.rb-menu button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* ---- dialogs stand on the page, not over a dimmed one ----
- * Docs' rule: the page stays visible, unblurred, behind a dialog, which a
- * shadow and its hairline lift. The redact dialog and the shared picture
- * dialogs (crop / remove background). */
-.redact-dialog-mask,
-.gs-imgdlg-mask {
-  background: none;
-  backdrop-filter: none;
-}
-
-.gs-imgdlg-mask > .gs-imgdlg {
-  box-shadow: var(--shadow-modal-strong);
 }
 
 /* ---- the element toolbar over the preview ----

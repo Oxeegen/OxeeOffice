@@ -1,3 +1,5 @@
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
@@ -29,7 +31,7 @@ describe('showOpenDialogWithMemory', () => {
     const dialog = fakeDialog({ showOpenDialog: pickedOpen([join('/work', 'report.docx')]) })
     await showOpenDialogWithMemory(dialog, undefined, {})
     await showOpenDialogWithMemory(dialog, undefined, {})
-    expect(dialog.showOpenDialog).toHaveBeenLastCalledWith({ defaultPath: '/work' })
+    expect(dialog.showOpenDialog).toHaveBeenLastCalledWith({ defaultPath: join('/work') })
   })
 
   it('forwards the parent window when given', async () => {
@@ -75,7 +77,7 @@ describe('showSaveDialogWithMemory', () => {
     const dialog = fakeDialog({ showSaveDialog: pickedSave(join('/work', 'deck.pptx')) })
     await showSaveDialogWithMemory(dialog, undefined, { defaultPath: 'deck.pptx' })
     await showOpenDialogWithMemory(dialog, undefined, {})
-    expect(dialog.showOpenDialog).toHaveBeenCalledWith({ defaultPath: '/work' })
+    expect(dialog.showOpenDialog).toHaveBeenCalledWith({ defaultPath: join('/work') })
   })
 
   it('keeps an explicit absolute defaultPath untouched', async () => {
@@ -152,7 +154,9 @@ describe('deferred save dialog directory suggestions', () => {
     const fallback = vi.fn(() => '/default')
     await showSaveDialogWithMemory(dialog, undefined, { defaultPath: 'file.docx' }, fallback)
     expect(fallback).toHaveBeenCalledOnce()
-    expect(dialog.showSaveDialog).toHaveBeenCalledWith({ defaultPath: '/default/file.docx' })
+    expect(dialog.showSaveDialog).toHaveBeenCalledWith({
+      defaultPath: join('/default', 'file.docx'),
+    })
   })
 
   it('does not resolve a fallback for an explicit source folder', async () => {
@@ -177,7 +181,9 @@ describe('deferred save dialog directory suggestions', () => {
     })
     await showSaveDialogWithMemory(dialog, undefined, { defaultPath: 'next.docx' }, fallback)
     expect(fallback).not.toHaveBeenCalled()
-    expect(dialog.showSaveDialog).toHaveBeenLastCalledWith({ defaultPath: '/chosen/next.docx' })
+    expect(dialog.showSaveDialog).toHaveBeenLastCalledWith({
+      defaultPath: join('/chosen', 'next.docx'),
+    })
   })
 
   it('keeps the filename and opens the dialog if its optional fallback fails', async () => {
@@ -198,3 +204,73 @@ describe('deferred save dialog directory suggestions', () => {
     ).rejects.toBe(error)
   })
 })
+
+// Windows has no folder mode to refuse a new file with, and root is refused nothing.
+describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'a save dialog for a document whose folder takes no new file',
+  () => {
+    it('starts in the fallback folder, under the same name', async () => {
+      const folder = mkdtempSync(join(tmpdir(), 'eu-dialog-ro-'))
+      chmodSync(folder, 0o555)
+      try {
+        const dialog = fakeDialog()
+        await showSaveDialogWithMemory(
+          dialog,
+          undefined,
+          { defaultPath: saveAsSuggestion(join(folder, 'report.docx'), 'report.docx') },
+          '/fallback',
+        )
+        expect(dialog.showSaveDialog).toHaveBeenCalledWith({
+          defaultPath: join('/fallback', 'report.docx'),
+        })
+      } finally {
+        chmodSync(folder, 0o755)
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+
+    it('does not go back to that folder when it is the one the last dialog was in', async () => {
+      const folder = mkdtempSync(join(tmpdir(), 'eu-dialog-ro-'))
+      chmodSync(folder, 0o555)
+      try {
+        const dialog = fakeDialog({ showOpenDialog: pickedOpen([join(folder, 'report.docx')]) })
+        await showOpenDialogWithMemory(dialog, undefined, {})
+        await showSaveDialogWithMemory(
+          dialog,
+          undefined,
+          { defaultPath: join(folder, 'report.docx') },
+          '/fallback',
+        )
+        expect(dialog.showSaveDialog).toHaveBeenCalledWith({
+          defaultPath: join('/fallback', 'report.docx'),
+        })
+      } finally {
+        chmodSync(folder, 0o755)
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+
+    it('starts in the folder of the last dialog when that one takes a new file', async () => {
+      const folder = mkdtempSync(join(tmpdir(), 'eu-dialog-ro-'))
+      const other = mkdtempSync(join(tmpdir(), 'eu-dialog-rw-'))
+      chmodSync(folder, 0o555)
+      try {
+        const dialog = fakeDialog({ showOpenDialog: pickedOpen([join(other, 'notes.docx')]) })
+        await showOpenDialogWithMemory(dialog, undefined, {})
+        await showSaveDialogWithMemory(
+          dialog,
+          undefined,
+          { defaultPath: join(folder, 'report.docx') },
+          '/fallback',
+        )
+        expect(dialog.showSaveDialog).toHaveBeenCalledWith({
+          defaultPath: join(other, 'report.docx'),
+        })
+      } finally {
+        chmodSync(folder, 0o755)
+        rmSync(folder, { recursive: true, force: true })
+        rmSync(other, { recursive: true, force: true })
+      }
+    })
+  },
+)

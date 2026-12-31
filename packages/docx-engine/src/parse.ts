@@ -7,6 +7,7 @@ import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './l
 import { hasPermRanges, permRangeMap } from './perm-ranges'
 import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
 import { chartStageOf, parseChartPartXml } from './chart'
+import { isRebuildableChart } from './chart-rebuild'
 import { findInkRuns, stripInkRuns } from './ink'
 import { isMetafileMime, MAX_METAFILE_RASTER_PX, metafileToDataUrl } from './metafile'
 import { isTiffMime, tiffToDataUrlAsync } from './tiff'
@@ -16,6 +17,7 @@ import { isMathTypeProgId, oleBytesToOmml } from './mtef'
 import { equationNumberFields, mayHaveMathTypeNumbering } from './equation-number-fields'
 import { readMathPr, type MathLimits, type MathPr } from './math-pr'
 import { splitXmlChildren } from './generate'
+import { effectBeyondTurn, turnedBoxOf, turnedExtentOf } from './picture-turn'
 import {
   dropStoryOwnedRecords,
   liveTextOfDeletedBlock,
@@ -35,6 +37,8 @@ import {
   linkFieldRewrites,
   pictureLinkTarget,
 } from './link-fields'
+import { pictureHyperlinkOf, pictureLinkScope } from './picture-hyperlink'
+import { HF_BLOCK_NAMES, type HfPartPlaces } from './hf-source'
 import {
   hfReferenceRId,
   hfReferenceTags,
@@ -96,6 +100,7 @@ import type {
   PictureWatermarkInfo,
   HfTextBox,
   HfParagraph,
+  HfSource,
   HfTableCell,
   HfTableFloat,
   HfTableRow,
@@ -189,6 +194,7 @@ import {
   mathTokens,
   onOffOf,
   plainText,
+  previewText,
   stripHash,
   type RelInfo,
 } from './parse-xml-text'
@@ -206,6 +212,7 @@ import {
   placeGroupedBox,
   drawingAnchorMeta,
   gradFillApproxHex,
+  shapeGradientOf,
   applyXfrmFlips,
   lineBoxOf,
   resolveAnchorPagePos,
@@ -378,10 +385,11 @@ const emuToPx = (emu: number): number => Math.round((emu / EMU_PER_PX) * 100) / 
 /** w:br w:type → run-text control char (\f page, \v column; else soft \n) */
 const BREAK_CHAR: Record<string, string> = { page: '\f', column: '\v' }
 
-/** a w:br that clears floats (Word's Text Wrapping break) travels as \u001e */
+/** a w:br that clears floats (Word's Text Wrapping break) travels as \u001e; w:clear means nothing on a page or column break */
 export function breakCharOf(attrs: Record<string, string | undefined>): string {
-  if (attrs['w:clear']) return '\u001e'
-  return BREAK_CHAR[attrs['w:type'] ?? ''] ?? '\n'
+  const typed = BREAK_CHAR[attrs['w:type'] ?? '']
+  if (typed) return typed
+  return attrs['w:clear'] ? '\u001e' : '\n'
 }
 
 const IMAGE_MIME: Record<string, string> = {
@@ -755,6 +763,9 @@ export async function parseDocx(
     if (block.type === 'image') {
       const link = pictureLinkTarget(xml, rels)
       if (link) block.imageLink = link
+      const hyperlink = pictureHyperlinkOf(xml, rels)
+      if (hyperlink) block.imageHlink = hyperlink
+      if (!/<wp:docPr\b/.test(xml)) block.imageNoHlink = true
     }
     if (el.name === 'w:p') attachInlineContentControls(block, xml)
     attachRevisionRecords(block, xml)
@@ -1387,11 +1398,12 @@ async function buildBlockOf(
     // No usable paragraph found → passthrough; keep the text visible at least.
     // A content-less sdt (w:sdtPr only, or empty sdtContent) renders as nothing
     // in Word, so it must not produce a visible placeholder chip.
-    const sdtPreview = plainText(xml)
-    if (!sdtPreview.trim() && !xml.includes('<w:drawing') && !/<w:pict[\s>]/.test(xml)) {
+    // the emptiness check stays on plainText: a lone tab or break with no
+    // real text would otherwise flip this from invisible to a visible chip
+    if (!plainText(xml).trim() && !xml.includes('<w:drawing') && !/<w:pict[\s>]/.test(xml)) {
       return { ...base, type: 'passthrough', label: 'Content control', invisibleMarker: true }
     }
-    return { ...base, type: 'passthrough', label: 'Content control', previewText: sdtPreview }
+    return { ...base, type: 'passthrough', label: 'Content control', previewText: previewText(xml) }
   }
   if (INVISIBLE_BODY_MARKERS.has(el.name)) {
     return { ...base, type: 'passthrough', label: el.name, invisibleMarker: true }
@@ -1429,7 +1441,12 @@ async function buildBlockOf(
   const ownDrawings = (boxes: TextboxDisplay[]): TextboxDisplay[] => {
     if (detect === xml || !boxes.some((b) => b.drawingIndex !== undefined)) return boxes
     if (topLevelDrawings(detect).length === topLevelDrawings(xml).length) return boxes
-    for (const box of boxes) delete box.drawingIndex
+    for (const box of boxes) {
+      // nothing is left to address a shape without text or id by
+      if (box.drawingIndex !== undefined && box.txbxIndex === undefined && !box.shapeId)
+        box.readOnly = true
+      delete box.drawingIndex
+    }
     return boxes
   }
 
@@ -1518,7 +1535,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: fieldLabel(xml),
-      previewText: plainText(xml),
+      previewText: previewText(xml),
       fieldDisplay,
       ...(pStyle ? { styleId: pStyle } : {}),
     }
@@ -1546,7 +1563,7 @@ async function buildBlockOf(
         ...base,
         type: 'passthrough',
         label: 'Embedded object',
-        previewText: plainText(detect),
+        previewText: previewText(detect),
         ...(await oleDisplay(detect, ctx)),
       }
     }
@@ -1565,7 +1582,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: 'TOC entry',
-      previewText: plainText(xml),
+      previewText: previewText(xml),
       fieldDisplay: fieldDisplayOf(xml, ctx.styles, ctx.resolver),
       styleId: tocStyleId,
     }
@@ -1577,7 +1594,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: 'Index entry',
-      previewText: plainText(xml),
+      previewText: previewText(xml),
       fieldDisplay: fieldDisplayOf(xml, ctx.styles, ctx.resolver, true),
       styleId: tocStyleId,
     }
@@ -1599,7 +1616,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: 'Revised paragraph',
-      previewText: plainText(detect),
+      previewText: previewText(detect),
     }
   }
   // display equations (oMathPara / math-only paragraphs) stay protected as a
@@ -1759,23 +1776,77 @@ async function buildBlockOf(
     // Word-2003-era inline images. Render as a real image instead of an opaque
     // "Embedded object" chip (which loses both the picture and any run text).
     if (!detect.includes('<w:object') && VML_PICT_RID_RE.test(detect)) {
-      if (plainText(stripTextboxes(detect)).trim() !== '') {
-        // picture shares the paragraph with real text: keep the text editable
-        // with run-level images (the pict fragment round-trips verbatim)
+      const hasText = plainText(stripTextboxes(detect)).trim() !== ''
+      if (hasText || !vmlImageMeta(detect).imageWrap) {
+        // a picture in the line is a run of its paragraph, alone or beside text
+        // (the pict fragment round-trips verbatim)
         await resolveBlipMedia(detect, ctx)
-        return buildTextParagraph(base, xml, ctx, true, el.start)
+        const paragraph = buildTextParagraph(base, xml, ctx, true, el.start)
+        // a lone picture no run could take (unresolved, or outside the runs read) is not dropped
+        if (hasText || paragraph.runs?.some((r) => r.image)) return paragraph
       }
-      const rId = /<v:imagedata[^>]*r:id="([^"]+)"/.exec(detect)?.[1]
+      // PDF-to-DOCX conversions put a whole page's table-grid VML pictures in
+      // one paragraph. The first drives this image block and the rest ride as
+      // display-only overlays sharing its original XML on save.
+      const picts = [...detect.matchAll(/<w:pict\b[^>]*>[\s\S]*?<\/w:pict>/g)]
+        .map((m) => m[0])
+        .filter((pict) => VML_PICT_RID_RE.test(pict))
+      const rId = /<v:imagedata[^>]*r:id="([^"]+)"/.exec(picts[0] ?? detect)?.[1]
       const image = rId
         ? await mediaDataUrl(ctx.zip, ctx.rels, rId, ctx.sourcePath ?? 'word/document.xml')
         : null
       if (image) {
+        const meta = vmlImageMeta(detect, picts[0])
+        const extras: NonNullable<Block['vmlExtraPictures']> = []
+        for (const pict of picts.slice(1)) {
+          if (!meta.imageWrap) break
+          const extraRid = /<v:imagedata[^>]*r:id="([^"]+)"/.exec(pict)?.[1]
+          if (!extraRid) continue
+          const {
+            imageWidthPx,
+            imageHeightPx,
+            imageOffsetXEmu,
+            imageOffsetYEmu,
+            imageRelH,
+            imageRelV,
+            imageWrap,
+          } = vmlImageMeta(pict)
+          if (
+            !imageWidthPx ||
+            !imageHeightPx ||
+            imageOffsetXEmu == null ||
+            imageOffsetYEmu == null ||
+            (imageRelH !== 'page' && imageRelH !== 'margin') ||
+            (imageRelV !== 'page' && imageRelV !== 'margin') ||
+            (imageWrap !== 'behind' && imageWrap !== 'front')
+          )
+            continue
+          const dataUrl = await mediaDataUrl(
+            ctx.zip,
+            ctx.rels,
+            extraRid,
+            ctx.sourcePath ?? 'word/document.xml',
+          )
+          if (dataUrl)
+            extras.push({
+              imageDataUrl: dataUrl,
+              imageWidthPx,
+              imageHeightPx,
+              imageOffsetXEmu,
+              imageOffsetYEmu,
+              imageRelH,
+              imageRelV,
+              imageWrap,
+            })
+        }
         return {
           ...base,
           type: 'image',
           label: 'Image',
           imageDataUrl: image,
-          ...vmlImageMeta(detect),
+          ...meta,
+          ...(hostPageBreak(detect) ? { fieldDisplay: { kind: 'pageBreak' as const } } : {}),
+          ...(extras.length ? { vmlExtraPictures: extras } : {}),
         }
       }
     }
@@ -1844,7 +1915,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: ole.formulaDisplay ? 'Equation' : 'Embedded object',
-      previewText: ole.formulaDisplay ? ole.formulaDisplay.tokens.join('') : plainText(detect),
+      previewText: ole.formulaDisplay ? ole.formulaDisplay.tokens.join('') : previewText(detect),
       ...ole,
     }
   }
@@ -2004,6 +2075,12 @@ async function buildBlockOf(
         // several separately-anchored pictures in one paragraph (photo walls):
         // the single-image block keeps only the first blip and drops the other
         // photos with their anchor offsets, so take the photo-box route below
+        if (!hasWsp && anchoredDrawings === 0) {
+          await resolveBlipMedia(detect, ctx)
+          const paragraph = buildTextParagraph(base, xml, ctx, true, el.start)
+          // a picture outside the runs read (an mc:Fallback, a wrapped run) stays a picture block
+          if (paragraph.runs?.some((r) => r.image)) return paragraph
+        }
         if (!hasWsp && anchoredDrawings <= 1) {
           const meta = imageMeta(detect, ctx)
           const sect = ctx.sectionAt?.(el.start)
@@ -2102,8 +2179,16 @@ async function buildBlockOf(
           (f) =>
             !f.includes('<wp:anchor') && f.includes('<pic:pic') && !f.includes('<w:txbxContent'),
         )
+      // blanks a run draws on (an underlined rule of spaces) are a line of text too
+      const drawnBlanks = (): ReturnType<typeof strayParaRuns> => {
+        if (plainText(stripTextboxes(detect)) === '') return null
+        const blanks = strayParaRuns(detect, ctx)
+        return blanks?.runs.some((r) => r.underline || r.strike) ? blanks : null
+      }
       const stray =
-        strayText !== '' || inlineRunPics ? strayParaRuns(detect, ctx, inlineRunPics) : null
+        strayText !== '' || inlineRunPics
+          ? strayParaRuns(detect, ctx, inlineRunPics)
+          : drawnBlanks()
       const meta = imageMeta(detect, ctx)
       // Word sizes the anchor paragraph's own line by its paragraph mark, so an
       // empty spacer paragraph (w:sz 2-6 carrying only a divider rule) keeps
@@ -2743,11 +2828,14 @@ function pictureColumnGeom(
       ? meta.imageOffsetXEmu - (fromPage ? sect.marginLeft * EMU_PER_TWIP : 0)
       : alignedPictureXEmu(meta, xml, sect)
   if (x === undefined) return null
-  // a quarter-turned picture wraps around its turned bounding box (Word turns
-  // the extent about its centre), not the wp:extent
-  const turned = meta.imageHeightPx && (meta.imageRotDeg ?? 0) % 180 === 90
-  const bboxW = turned ? meta.imageHeightPx! : meta.imageWidthPx
-  const inset = turned ? ((meta.imageWidthPx - meta.imageHeightPx!) / 2) * EMU_PER_PX : 0
+  // text keeps clear of the box a turned picture covers (Word turns the extent
+  // about its centre), not of the wp:extent
+  const bboxW = turnedBoxOf(
+    meta.imageWidthPx,
+    meta.imageHeightPx ?? meta.imageWidthPx,
+    (meta.imageHeightPx && meta.imageRotDeg) || 0,
+  ).w
+  const inset = ((meta.imageWidthPx - bboxW) / 2) * EMU_PER_PX
   return {
     x: x + inset,
     right: x + inset + bboxW * EMU_PER_PX,
@@ -2888,7 +2976,7 @@ function buildTextParagraph(
   const pNode = prepared?.node ?? textParagraphNode(xml)
   if (!pNode) {
     const label = pNode === null ? 'Paragraph' : 'Unknown paragraph'
-    return { ...base, type: 'passthrough', label, previewText: plainText(xml) }
+    return { ...base, type: 'passthrough', label, previewText: previewText(xml) }
   }
 
   const pPr = findChild(pNode, 'w:pPr')
@@ -3223,6 +3311,7 @@ function txbxContentParas(
       ...(level?.firstLine ? { firstLine: level.firstLine } : {}),
       ...(level?.szHalfPoints ? { szHalfPoints: level.szHalfPoints } : {}),
       ...(level?.szHalfPoints && level.szHalfPoints > textSizeHalf ? { oversized: true } : {}),
+      ...(level?.suff && level.suff !== 'tab' ? { suff: level.suff } : {}),
     }
   })
   return out
@@ -3519,6 +3608,7 @@ function extractTextboxes(
     groupFill?: string,
     nested?: boolean,
     ctm?: GroupCtm | null,
+    loneShape?: boolean,
   ): TextboxDisplay | null => {
     // a grouped shape's xfrm lives in the group's child space (chOff/chExt):
     // sizes are measured in drawing EMU, before any rounding to px
@@ -3606,6 +3696,8 @@ function extractTextboxes(
           // a:grpFill inherits the enclosing wpg group's fill
           (findChild(spPr, 'a:grpFill') ? groupFill : undefined)
         if (fill) box.fill = fill
+        const gradient = shapeGradientOf(spPr, ctx.themeColors)
+        if (gradient) box.fillGradient = gradient
         const alpha = solidFillAlpha(findChild(spPr, 'a:solidFill'))
         if (fill && alpha !== undefined) box.fillAlpha = alpha
         const blipFill = findChild(spPr, 'a:blipFill')
@@ -3627,7 +3719,10 @@ function extractTextboxes(
           box.borderWidthPx = Math.round((w / EMU_PER_PX) * 100) / 100
         }
         const dash = attrsOf(findChild(ln, 'a:prstDash') ?? {})['val']
-        if (dash && dash !== 'solid') box.borderDash = /dot/i.test(dash) ? 'dotted' : 'dashed'
+        if (dash && dash !== 'solid') {
+          box.borderDash = /dot/i.test(dash) ? 'dotted' : 'dashed'
+          box.borderDashStyle = dash
+        }
       }
       // shape-style references (wps:style): theme fill/line for shapes whose
       // spPr declares no explicit color (Word gallery shapes)
@@ -3724,9 +3819,10 @@ function extractTextboxes(
     if (contents.length === 0) {
       // textless preset shape: keep it if the geometry has any visible ink
       if (!box.fill && !box.borderColor && !box.fillImageDataUrl) return null
-      // no w:txbxContent to patch — editable only when the cNvPr id gives the
-      // save path a shape to inject a fresh wps:txbx into
-      if (!box.shapeId) box.readOnly = true
+      // no w:txbxContent to patch — editable only when the save path has a shape to
+      // inject a fresh wps:txbx into: by the cNvPr id, or, for a drawing that is one
+      // shape (Word writes no id on those), by the drawing's ordinal
+      if (!box.shapeId && (nested || grouped || !loneShape)) box.readOnly = true
       // Word centers shape text: without an explicit anchor the live preview
       // and the anchor="ctr" the inject path writes agree
       else if (!box.vAlign && !(bodyPr && attrsOf(bodyPr)['anchor'])) box.vAlign = 'center'
@@ -4069,6 +4165,7 @@ function extractTextboxes(
       inlineExtentPx > 0 && frags.length === 1 && extentCx > 0 ? emuToPx(extentCx) : 0
     const fragRelSize = drawingRelSizeOf(frag)
     const groupPath: number[] = []
+    const loneShape = (frag.match(/<wps:wsp[\s>]/g) ?? []).length === 1
     const pushShape = (
       shape: XNode,
       ctm: GroupCtm | null,
@@ -4076,7 +4173,7 @@ function extractTextboxes(
       nested?: boolean,
     ): void => {
       wspCount++
-      const box = buildWpsBox(shape, groupFill, nested, ctm)
+      const box = buildWpsBox(shape, groupFill, nested, ctm, loneShape)
       if (!box) return
       if (ctm) {
         const xfrm = findChild(findChild(shape, 'wps:spPr') ?? {}, 'a:xfrm')
@@ -5116,6 +5213,19 @@ function paraFrameOf(a: Record<string, string>): ParaFrame | undefined {
   )
     frame.yAlign = yAlign
   if (a['w:anchorLock'] === '1' || a['w:anchorLock'] === 'true') frame.anchorLock = true
+  // PDF conversions omit the default page anchors and wrap=none. A width
+  // alone is still an in-flow frame, even though its model offsets default to 0.
+  if (
+    num('w:x') != null &&
+    num('w:y') != null &&
+    !frame.hTwips &&
+    !frame.hAnchor &&
+    !frame.vAnchor &&
+    !frame.wrap &&
+    !frame.xAlign &&
+    !frame.yAlign
+  )
+    frame.pagePositioned = true
   return frame
 }
 
@@ -5165,7 +5275,7 @@ function foldFieldCodeParagraphs(blocks: Block[], ctx: BuildContext): void {
       if (runs) fieldDisplay.runs = runs
     }
     tail.fieldDisplay = fieldDisplay
-    tail.previewText = plainText(joined)
+    tail.previewText = previewText(joined)
     tail.label = fieldLabel(joined)
     for (let k = i; k < end; k++) {
       blocks[k].invisibleMarker = true
@@ -5761,6 +5871,12 @@ function extractRuns(
         withImages ? ctx.oleMathByRid : undefined,
       )
       if (run) {
+        if (run.image) {
+          // a header or footer part reads its pictures with a media map of its own relationships
+          const partRels = ctx.mediaByRid ? hfMediaRels.get(ctx.mediaByRid) : undefined
+          const hyperlink = pictureHyperlinkOf(run.image.xml, partRels ?? ctx.rels)
+          if (hyperlink) run.image.hyperlink = hyperlink
+        }
         // only a w:rtl run reads the cs slot, and it does so for all its text
         // (Latin included); without it Word lays even Arabic text in the
         // ascii/hAnsi face at w:sz
@@ -6087,6 +6203,9 @@ function buildRun(
         if (xf.rotDeg !== undefined) image.rotDeg = xf.rotDeg
         if (xf.flipH) image.flipH = true
         if (xf.flipV) image.flipV = true
+        const effect = inlineEffectExtentPx(drawingXml)
+        if (effect.top) image.effectTopPx = effect.top
+        if (effect.bottom) image.effectBottomPx = effect.bottom
         // anchored (floating) picture kept as a run image: carry the wrap kind
         // and anchor offsets so the editor can float it instead of inlining
         Object.assign(image, runPictureAnchorOf(drawingXml))
@@ -6177,6 +6296,17 @@ function buildRun(
   // come from here, the direct fields below are what saves
   const eff = effectiveRunOf(res, rPr, run.rawRPr)
   run.effective = eff
+  if (image && !image.wrap) {
+    // the extra under a picture line follows the drawing run's face and size, the mark's last
+    const mark = res.eff.mark
+    const font = eff.fonts.ascii ?? mark.fonts.ascii
+    if (font) image.lineFont = font
+    const eastAsia = eff.fonts.eastAsia ?? mark.fonts.eastAsia
+    if (eastAsia) image.lineFontEastAsia = eastAsia
+    const declared = (r: EffectiveRPr) => (r.source.sizeHalfPoints !== 'builtin' ? r : undefined)
+    const size = (declared(eff) ?? declared(mark))?.sizeHalfPoints
+    if (size) image.lineSizeHalfPoints = size
+  }
   if (eff.cs) run.cs = true
   if (eff.rtl) run.effRtl = true
   if (eff.vanish) run.vanish = true
@@ -6488,7 +6618,7 @@ function tableSummary(xml: string): { label: string; previewText: string } {
   const rows = (xml.match(/<w:tr[\s>]/g) ?? []).length
   const firstRow = /<w:tr[\s>][\s\S]*?<\/w:tr>/.exec(xml)?.[0] ?? ''
   const cols = (firstRow.match(/<w:tc[\s>]/g) ?? []).length
-  return { label: `Table ${rows}×${cols}`, previewText: plainText(xml).slice(0, 120) }
+  return { label: `Table ${rows}×${cols}`, previewText: previewText(xml).slice(0, 120) }
 }
 
 /**
@@ -7062,6 +7192,11 @@ export function hfSinglePictureFrag(frag: string): boolean {
   )
 }
 
+/** a HF_DRAWING_RE match whose picture can hold a hyperlink: one picture, with the wp:docPr the link is kept on */
+export function hfHyperlinkPictureFrag(frag: string): boolean {
+  return hfSinglePictureFrag(frag) && /<wp:docPr[\s/>]/.test(frag)
+}
+
 const drawingDocPr = (frag: string): string | undefined =>
   /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(frag)?.[1]
 
@@ -7089,6 +7224,26 @@ const hfRowAnchorIds = new WeakMap<HfParagraph, string[]>()
 const hfImageAnchorId = new WeakMap<HfImage, string>()
 /** wp:docPr ids of inline pictures kept on a text paragraph's runs (not in the part image list) */
 const hfRunImageIds = new WeakMap<HfParagraph[], Set<string>>()
+/** the paragraphs of a part that hold only pictures in the line, in order: the wp:docPr ids of
+ *  their pictures, how many paragraphs of the part's list come before each, and its spacing (twips) */
+const hfPictureLines = new WeakMap<
+  HfParagraph[],
+  Array<{
+    ids: string[]
+    before: number
+    spaceBefore?: number
+    spaceAfter?: number
+    at: string
+    lead?: true
+  }>
+>()
+function inlineDocPrIds(node: XNode): string[] {
+  const inlines: XNode[] = []
+  collectNodes(childrenOf(node), 'wp:inline', inlines)
+  return inlines.flatMap((a) => attrsOf(findChild(a, 'wp:docPr') ?? {})['id'] ?? [])
+}
+/** the relationships of the part a header/footer media map was read for (its pictures' hyperlinks) */
+const hfMediaRels = new WeakMap<ReadonlyMap<string, string>, ReadonlyMap<string, RelInfo>>()
 function anchorDocPrIds(node: XNode): string[] {
   const anchors: XNode[] = []
   collectNodes(childrenOf(node), 'wp:anchor', anchors)
@@ -7420,6 +7575,7 @@ async function hfImages(
   const tbls = hfTblRanges(partXml)
   const onCellRun = (at: number) => tbls.some(([s, e]) => at > s && at < e)
   const runImageIds = paras ? hfRunImageIds.get(paras) : undefined
+  const pictureLines = paras ? hfPictureLines.get(paras) : undefined
   const onTextRun = (frag: string) => {
     const id = /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(frag)?.[1]
     return id != null && !!runImageIds?.has(id)
@@ -7555,9 +7711,26 @@ async function hfImages(
     } else {
       const align = paraAlignAt(m.index!)
       if (align) image.align = align
+      // the line of pictures it stands on, where that line stands among the paragraphs
+      const id = drawingDocPr(frag)
+      const n = id == null ? -1 : (pictureLines?.findIndex((l) => l.ids.includes(id)) ?? -1)
+      if (n >= 0) {
+        const { ids: _ids, ...line } = pictureLines![n]
+        image.line = { n, ...line }
+      }
     }
     if (hfSinglePictureFrag(frag) && pictureLinkTarget(frag, rels) !== null)
       image.linkDrawing = drawingOrdinal
+    // one picture with a wp:docPr can lead somewhere (HeaderFooter.pictureHyperlinks finds it by this ordinal)
+    if (hfHyperlinkPictureFrag(frag)) {
+      image.hlinkDrawing = drawingOrdinal
+      const scope = pictureLinkScope(partXml, m.index!, frag)
+      const hlink = pictureHyperlinkOf(partXml.slice(scope.from, scope.to), rels)
+      if (hlink) image.hlink = hlink
+    }
+    // the picture's own turn (pic a:xfrm rot), about the centre of its wp:extent
+    const turn = picTransformOf(frag).rotDeg
+    if (turn) image.rotationDeg = turn
     recordProduced(m.index!)
     out.push(image)
   }
@@ -7970,6 +8143,7 @@ async function hfTableMedia(
       }
     }
   }
+  if (out.size > 0) hfMediaRels.set(out, rels)
   return out.size > 0 ? out : undefined
 }
 
@@ -8709,6 +8883,67 @@ function withoutResolvedGeometry(direct: ParaFormat | undefined): Partial<ParaFo
   return rest
 }
 
+const hfPartShapes = new WeakMap<HfParagraph[], string[]>()
+
+function hfBlocks(root: XNode, shape: string[]): Array<{ node: XNode; source: HfSource }> {
+  const out: Array<{ node: XNode; source: HfSource }> = []
+  const visit = (parent: XNode, prefix: string, bound: boolean): void => {
+    let index = 0
+    for (const child of childrenOf(parent)) {
+      const name = nameOf(child)
+      if (name === undefined || !HF_BLOCK_NAMES.has(name)) continue
+      const at = `${prefix}${index++}`
+      shape.push(`${at}:${name}`)
+      if (name === 'w:p' || name === 'w:tbl')
+        out.push({ node: child, source: bound ? { at, bound: true } : { at } })
+      else if (name === 'w:customXml') visit(child, `${at}/`, bound)
+      else {
+        const content = findChild(child, 'w:sdtContent')
+        const pr = findChild(child, 'w:sdtPr')
+        const binding = pr && (findChild(pr, 'w:dataBinding') ?? findChild(pr, 'w15:dataBinding'))
+        if (content) visit(content, `${at}/`, bound || !!binding)
+      }
+    }
+  }
+  visit(root, '', false)
+  return out
+}
+
+/** the save asks the reader, so the two cannot disagree on which paragraphs the model has */
+export function hfPartPlaces(partXml: string): HfPartPlaces {
+  const styles = new Map<string, StyleInfo>()
+  const resolver: ResolveCtx = {
+    styles,
+    numbering: new Map(),
+    compat: { mode: 0, additiveParaSpacing: false, indentNotNumberingTabStop: false },
+  }
+  const { paras } = hfContentFromXml(
+    stripHfDeletions(partXml),
+    'footer',
+    null,
+    styles,
+    undefined,
+    0,
+    null,
+    resolver,
+  )
+  return {
+    places: paras.flatMap((para) =>
+      para.source && !para.cells
+        ? [
+            {
+              at: para.source.at,
+              ...(para.source.box ? { box: true as const } : {}),
+              ...(para.source.bound ? { fixed: true as const } : {}),
+              ...(para.lineOnly ? { lineOnly: true as const } : {}),
+            },
+          ]
+        : [],
+    ),
+    shape: (hfPartShapes.get(paras) ?? []).join(' '),
+  }
+}
+
 function hfParagraphs(
   partXml: string,
   theme?: ThemeColors | null,
@@ -8739,6 +8974,8 @@ function hfParagraphs(
   const out: HfParagraph[] = []
   const runImageIds = new Set<string>()
   hfRunImageIds.set(out, runImageIds)
+  const pictureLines: NonNullable<ReturnType<typeof hfPictureLines.get>> = []
+  hfPictureLines.set(out, pictureLines)
   // text-anchored floating tables (w:tblpPr) hang off the paragraph that
   // follows them in markup; Word draws that paragraph first, so their rows are
   // deferred past it. Page/margin-anchored ones sit at their own coordinates
@@ -8749,8 +8986,12 @@ function hfParagraphs(
     deferred.length = 0
   }
   let tblIndex = 0
+  const shape: string[] = []
+  hfPartShapes.set(out, shape)
   // paragraphs may sit inside (nested) w:sdt content controls (OpenXML SDK footers)
-  for (const node of childrenThroughSdt(root, ['w:tbl', 'w:p'])) {
+  let sawText = false
+  for (const { node, source } of hfBlocks(root, shape)) {
+    const { at } = source
     const name = nameOf(node)
     if (name === 'w:tbl') {
       // layout tables (logo | title | date rows): one display paragraph per row
@@ -8760,6 +9001,7 @@ function hfParagraphs(
         compatibilityMode,
         tblIndex++,
       )
+      for (const row of rows) row.source = source
       const float = hfTableFloatOf(findChild(node, 'w:tblPr'))
       if (float && (float.vertAnchor ?? 'text') === 'text') deferred.push(...rows)
       else out.push(...rows)
@@ -8790,6 +9032,7 @@ function hfParagraphs(
       })
     }
     const boxed = hasDeepChild(pNode, TXBX_CONTENT) ? textboxParagraphs(pNode, ctx) : []
+    for (const p of boxed) p.source = { ...source, box: true }
     // runs carrying only w:rPr are a blank line like a bare w:p (genoffice#2116)
     if (
       runs.length === 0 &&
@@ -8810,7 +9053,22 @@ function hfParagraphs(
         !hasDeepChildOutside(pNode, WP_INLINE, TXBX_CONTENT)
       ) {
         for (const p of boxed) p.box!.anchorPara = out.length
-        out.push({ ...hfStyledParaFormat(pNode, ctx), runs: [], lineOnly: true })
+        out.push({ ...hfStyledParaFormat(pNode, ctx), runs: [], lineOnly: true, source })
+      } else if (hasDeepChildOutside(pNode, WP_INLINE, TXBX_CONTENT)) {
+        // pictures alone in their paragraph stay on the part's picture list: the
+        // list tells the line each stands on, here, between the paragraphs of the text
+        const ids = inlineDocPrIds(pNode)
+        if (ids.length > 0) {
+          const { spaceBefore, spaceAfter } = hfStyledParaFormat(pNode, ctx)
+          pictureLines.push({
+            ids,
+            before: out.length,
+            ...(spaceBefore ? { spaceBefore } : {}),
+            ...(spaceAfter ? { spaceAfter } : {}),
+            at,
+            ...(sawText ? {} : { lead: true as const }),
+          })
+        }
       }
       out.push(...boxed)
       flushDeferred()
@@ -8873,7 +9131,9 @@ function hfParagraphs(
       ...(emptyFont ? { emptyRunFont: emptyFont } : {}),
       ...(styleId && styles?.has(styleId) ? { styleId } : {}),
       runs,
+      source,
     })
+    sawText = true
     out.push(...anchoredBoxes)
     flushDeferred()
   }
@@ -9422,10 +9682,19 @@ function noteParagraphReader(ctx: BuildContext): NoteParagraphReader {
       : []
     const sp = effectiveSpacingTwips(eff, rctx.compat)
     const line = eff.spacing.line
+    const { left, right, firstLine } = eff.indent
     return {
       runs,
       ...(eff.styleId ? { styleId: eff.styleId } : {}),
       ...(eff.bidi ? { bidi: true } : {}),
+      format: {
+        ...(eff.align ? { align: eff.align } : {}),
+        ...(left ? { indentLeftTwips: left } : {}),
+        ...(right ? { indentRightTwips: right } : {}),
+        ...(firstLine ? { indentFirstLineTwips: firstLine } : {}),
+        ...(eff.widowControl ? {} : { widowControl: false as const }),
+        ...(eff.keepLines ? { keepLines: true as const } : {}),
+      },
       spacing: {
         beforeTwips: sp.before,
         afterTwips: sp.after,
@@ -9753,6 +10022,17 @@ export function runPictureAnchorOf(drawingXml: string): RunPictureAnchor {
   return anchor
 }
 
+/** what wp:effectExtent of an in-line drawing adds above and below its line (px), past the turn's own share */
+function inlineEffectExtentPx(xml: string): { top: number; bottom: number } {
+  const inline = /<wp:inline\b[\s\S]*/.exec(xml)?.[0]
+  const turned = inline && turnedExtentOf(inline)
+  if (!turned) return { top: 0, bottom: 0 }
+  // the turn's own share follows from the angle, in the editor as in the file
+  const more = effectBeyondTurn(inline, turned)
+  const px = (emu: number): number => Math.round((emu / EMU_PER_PX) * 100) / 100
+  return { top: px(more.t), bottom: px(more.b) }
+}
+
 function imageMeta(xml: string, ctx?: BuildContext): ImageMeta {
   const meta: ImageMeta = {}
   const drawingAt = xml.search(/<w:(?:drawing|pict)[\s>]/)
@@ -9861,17 +10141,9 @@ function imageMeta(xml: string, ctx?: BuildContext): ImageMeta {
     if (Number.isFinite(cx) && cx > 0) meta.imageWidthPx = emuToPx(cx)
     if (Number.isFinite(cy) && cy > 0) meta.imageHeightPx = emuToPx(cy)
   }
-  const effect = /<wp:inline\b[^>]*>[\s\S]*?<wp:effectExtent\b([^>]*)\/?>/.exec(xml)?.[1]
-  if (effect) {
-    const px = (name: string): number => {
-      const v = parseInt(new RegExp(`\\b${name}="(\\d+)"`).exec(effect)?.[1] ?? '', 10)
-      return Number.isFinite(v) && v > 0 ? Math.round((v / EMU_PER_PX) * 100) / 100 : 0
-    }
-    const t = px('t')
-    const b = px('b')
-    if (t) meta.imageEffectExtentTopPx = t
-    if (b) meta.imageEffectExtentBottomPx = b
-  }
+  const effect = inlineEffectExtentPx(xml)
+  if (effect.top) meta.imageEffectExtentTopPx = effect.top
+  if (effect.bottom) meta.imageEffectExtentBottomPx = effect.bottom
   const xf = picTransformOf(xml)
   if (xf.rotDeg !== undefined) meta.imageRotDeg = xf.rotDeg
   if (xf.flipH) meta.imageFlipH = true
@@ -9961,9 +10233,9 @@ function imageMeta(xml: string, ctx?: BuildContext): ImageMeta {
  * Only the high-frequency subset: width/height, absolute position offsets,
  * behind-text z-index, and margin-relative centering.
  */
-function vmlImageMeta(xml: string): ImageMeta {
+function vmlImageMeta(xml: string, pict = xml): ImageMeta {
   const meta: ImageMeta = {}
-  const style = /<v:shape [^>]*style="([^"]*)"/.exec(xml)?.[1] ?? ''
+  const style = /<v:shape [^>]*style="([^"]*)"/.exec(pict)?.[1] ?? ''
   const w = parseFloat(/(?:^|;)width:([\d.]+)pt/.exec(style)?.[1] ?? '')
   const h = parseFloat(/(?:^|;)height:([\d.]+)pt/.exec(style)?.[1] ?? '')
   if (w > 0) meta.imageWidthPx = Math.round((w / 72) * 96)
@@ -9981,6 +10253,14 @@ function vmlImageMeta(xml: string): ImageMeta {
     const posV = /mso-position-vertical:(\w+)/.exec(style)?.[1]
     const relH = /mso-position-horizontal-relative:(\w+)/.exec(style)?.[1]
     const relV = /mso-position-vertical-relative:(\w+)/.exec(style)?.[1]
+    // Aspose/PDF conversions draw table grids as VML images positioned at
+    // absolute page coordinates: keep the page/margin anchor so the existing
+    // floating-picture placement resolves margin-left/top against the page
+    // instead of defaulting to column/paragraph.
+    if (posH === 'absolute' && (relH === 'page' || relH === 'margin') && Number.isFinite(mx))
+      meta.imageRelH = relH
+    if (posV === 'absolute' && (relV === 'page' || relV === 'margin') && Number.isFinite(my))
+      meta.imageRelV = relV
     if (
       (relH === 'margin' || relH === 'page') &&
       (relV === 'margin' || relV === 'page') &&
@@ -10892,8 +11172,9 @@ async function extractChart(xml: string, ctx: BuildContext): Promise<ChartDispla
   if (display) {
     // chartex (cx:) parts are display-only degrades: the data-edit patcher
     // speaks classic c: syntax, so keeping them out makes edits no-ops
-    // instead of corruption
-    if (!partXml.includes('<cx:chartSpace')) ctx.chartParts[path] = partXml
+    // instead of corruption (one of ours is written anew, not patched)
+    if (isRebuildableChart(partXml, display)) display.rebuildable = true
+    if (display.rebuildable || !partXml.includes('<cx:chartSpace')) ctx.chartParts[path] = partXml
     const extentTag = /<wp:extent[^>]*\/?>/.exec(xml)?.[0] ?? ''
     const cx = parseInt(/\bcx\s*=\s*["'](\d+)["']/.exec(extentTag)?.[1] ?? '', 10)
     const cy = parseInt(/\bcy\s*=\s*["'](\d+)["']/.exec(extentTag)?.[1] ?? '', 10)

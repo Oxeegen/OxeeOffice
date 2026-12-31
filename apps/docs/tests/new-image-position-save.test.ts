@@ -15,6 +15,8 @@ import JSZip from 'jszip'
 import { buildBlankDocx, parseDocx, saveDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { pictureNode } from '../src/renderer/ai/floating-ops'
+import { positionSelectedPicture } from '../src/renderer/editor/arrange-target'
+import { setFloatingWrap } from '../src/renderer/editor/floating-z-order'
 import { insertPictureAtSelection } from '../src/renderer/editor/insert-picture'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
@@ -111,21 +113,18 @@ function pmImage(editor: Editor): ProsemirrorNode | undefined {
 describe('new image floating position on save', () => {
   it('keeps drag offsets of a newly inserted floating picture', async () => {
     const { editor, parsed } = await openBlank()
-    insertPictureAtSelection(editor, picture)
-    selectPicture(editor)
-    // what a drag commits: wrap keeps its kind, offsets replace the align pair
-    editor.commands.updateAttributes('docProtected', {
-      imageWrap: 'square-left',
-      imageOffsetXEmu: 914400,
-      imageOffsetYEmu: 457200,
-      imagePosH: null,
-      imagePosV: null,
+    insertPictureAtSelection(editor, picture, true)
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection)
+    setFloatingWrap(editor, 'square-left')
+    // what a drag commits on the picture of a line that floats
+    editor.commands.updateAttributes('docInlineImage', {
+      offsetXEmu: 914400,
+      offsetYEmu: 457200,
     })
 
-    const { plan, zip, xml } = await save(editor, parsed)
-    const image = savedImage(plan)
-    expect(image.wrap).toBe('square-left')
-    expect(image.posOffsetEmu).toEqual({ x: 914400, y: 457200 })
+    const { zip, xml } = await save(editor, parsed)
+    expect(xml.match(/<wp:anchor[\s>]/g)).toHaveLength(1)
+    expect(xml).not.toContain('<wp:inline')
     expect(xml).toContain(
       '<wp:positionH relativeFrom="column"><wp:posOffset>914400</wp:posOffset></wp:positionH>',
     )
@@ -145,10 +144,10 @@ describe('new image floating position on save', () => {
 
   it('keeps a Layout position preset of a newly inserted picture (margin align)', async () => {
     const { editor, parsed } = await openBlank()
-    insertPictureAtSelection(editor, picture)
-    selectPicture(editor)
-    // what applyPositionPreset writes (center/bottom cell of the nine-grid)
-    editor.commands.updateAttributes('docProtected', {
+    insertPictureAtSelection(editor, picture, true)
+    // the center/bottom cell of the nine-grid: the picture leaves its line for a block
+    expect(positionSelectedPicture(editor, null, 'center', 'bottom')).toBe(true)
+    expect(pmImage(editor)?.attrs).toMatchObject({
       imageWrap: 'square-left',
       imagePosH: 'center',
       imagePosV: 'bottom',
@@ -224,25 +223,23 @@ describe('new image floating position on save', () => {
     const { editor, parsed } = await openBlank()
     editor.chain().insertContentAt(editor.state.doc.content.size, inserted.node).run()
     selectPicture(editor)
-    // what setFloatingWrap(editor, null) (Wrap Text ▸ Inline) writes: the
-    // genImage payload still carries wrap + posOffsetEmu and must lose them
-    editor.commands.updateAttributes('docProtected', {
-      imageWrap: null,
-      imagePosH: null,
-      imagePosV: null,
-      imageOffsetXEmu: null,
-      imageOffsetYEmu: null,
-    })
+    // Wrap Text > In Line with Text: the picture becomes a character of a paragraph
+    setFloatingWrap(editor, null)
+    expect(pmImage(editor)).toBeUndefined()
+    const { selection } = editor.state
+    expect(selection instanceof NodeSelection && selection.node.type.name).toBe('docInlineImage')
 
-    const { plan, zip, xml } = await save(editor, parsed)
-    const image = savedImage(plan)
-    expect(image.wrap).toBeUndefined()
-    expect(image.posOffsetEmu).toBeUndefined()
+    const { zip, xml } = await save(editor, parsed)
     expect(xml).not.toContain('<wp:anchor')
+    expect(xml.match(/<wp:inline[\s>]/g)).toHaveLength(1)
 
     const { parsed: reparsed } = await reopen(zip)
-    const block = reparsed.blocks.find((b) => b.type === 'image')
-    expect(block?.imageWrap ?? null).toBeNull()
+    expect(reparsed.blocks.some((b) => b.type === 'image')).toBe(false)
+    const runs = reparsed.blocks.flatMap((b) => ('runs' in b ? (b.runs ?? []) : []))
+    const inLine = runs.filter((run) => run.image)
+    expect(inLine).toHaveLength(1)
+    expect(inLine[0].image?.wrap ?? null).toBeNull()
+    expect([inLine[0].image?.widthPx, inLine[0].image?.heightPx]).toEqual([120, 80])
   })
 
   it('keeps the position of a pasted copy of an original floating picture', async () => {
@@ -274,5 +271,38 @@ describe('new image floating position on save', () => {
     if (!clone || clone.kind !== 'image') throw new Error('no cloned image save block')
     expect(clone.image.wrap).toBe('square-left')
     expect(clone.image.posOffsetEmu).toEqual({ x: 914400, y: 457200 })
+  })
+
+  it('keeps the crop of a second copy, under a drawing id of its own', async () => {
+    const cropped = FLOATING_PIC_PARA.replace(
+      /(<a:blip [^>]*\/>)/,
+      '$1<a:srcRect l="10000" t="0" r="20000" b="0"/>',
+    )
+    expect(cropped).not.toBe(FLOATING_PIC_PARA)
+    const parsed = await parseDocx(await buildDocx({ bodyXml: cropped, withImage: true }))
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+      content: blocksToPmDoc(parsed.blocks) as never,
+    })
+    const picture = editor.state.doc.child(0)
+    expect(picture.attrs.imageCrop).toBeTruthy()
+    const copy = picture.type.create({
+      ...picture.attrs,
+      imageOffsetXEmu: 0,
+      imageOffsetYEmu: 9525,
+    })
+    editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, copy))
+    const { plan } = await save(editor, parsed)
+    const reopened = await parseDocx(await saveDocx(parsed, plan.saveBlocks))
+    const pictures = reopened.blocks.filter((b) => b.type === 'image')
+    expect(pictures.map((b) => b.imageCrop)).toEqual([
+      picture.attrs.imageCrop,
+      picture.attrs.imageCrop,
+    ])
+    expect(pictures[1]).toMatchObject({ imageOffsetXEmu: 0, imageOffsetYEmu: 9525 })
+    const ids = pictures.map((b) => /<wp:docPr[^>]*\sid="(\d+)"/.exec(b.originalXml ?? '')?.[1])
+    expect(ids[0]).not.toBe(ids[1])
+    editor.destroy()
   })
 })

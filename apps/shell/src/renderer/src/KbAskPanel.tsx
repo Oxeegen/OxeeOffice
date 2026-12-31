@@ -26,6 +26,8 @@ import {
   AiTypingIndicator,
   AiUsageChip,
   addTokenUsage,
+  aiReplyStyleSuffix,
+  applyAiPanelPrefs,
   createFileNav,
   shortFileError,
   useImeEnterGuard,
@@ -245,6 +247,14 @@ export function KbAskPanel({
   /** where this panel's transcript lives, once project-store has answered */
   const [activeChat, setActiveChat] = useState<string>(CHAT_ID)
   const [threads, setThreads] = useState<ListedThread[]>([])
+  // Home shares the shell's AI panel prefs (including reply style) with the editors.
+  useEffect(() => {
+    void window.aiOffice
+      .getAiPanelPrefs?.()
+      .then(applyAiPanelPrefs)
+      .catch(() => {})
+    window.aiOffice.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
+  }, [])
   const chatIdsRef = useRef<{ projectId: string; chatId: string } | null>(null)
   /** the thread id the CLI tools key their work directory on */
   const activeChatRef = useRef<string>(CHAT_ID)
@@ -351,6 +361,16 @@ export function KbAskPanel({
     setActiveChat(`kb-ask-${Date.now()}`)
   }
 
+  const exportChats = async (mode: 'one' | 'all', chatId?: string): Promise<void> => {
+    try {
+      const result = await window.aiOffice.kbExportChats({ mode, chatId })
+      if (!result) return
+      notice(t('askExportSaved', { name: result.name }))
+    } catch (error) {
+      notice(t('askExportFailed', { error: shortFileError(error) }))
+    }
+  }
+
   const removeThread = async (chatId: string, label: string): Promise<void> => {
     // A transcript gone is gone; the ×  on a chip should not be a hair-trigger.
     const thread = threads.find((entry) => entry.chatId === chatId)
@@ -455,6 +475,7 @@ export function KbAskPanel({
         getSettings: () => settingsRef.current as AiSettings,
         unknownErrorText: () => t('askUnknownError'),
       }),
+      systemSuffix: () => aiReplyStyleSuffix(),
       skill: composeSkills('home-ask', '', [
         createKnowledgeBaseSkill({
           listFiles: () => corpusRef.current,
@@ -839,6 +860,15 @@ export function KbAskPanel({
               </button>
               <button
                 type="button"
+                className="kb-ask-thread-exp"
+                aria-label={t('askExportThread', { label: thread.label })}
+                title={t('askExportThread', { label: thread.label })}
+                onClick={() => void exportChats('one', thread.chatId)}
+              >
+                <IconDownload />
+              </button>
+              <button
+                type="button"
                 className="kb-ask-thread-del"
                 aria-label={t('askThreadDelete', { label: thread.label })}
                 onClick={() => void removeThread(thread.chatId, thread.label)}
@@ -855,6 +885,15 @@ export function KbAskPanel({
             onClick={startThread}
           >
             +
+          </button>
+          <button
+            type="button"
+            className="kb-ask-thread-all"
+            aria-label={t('askExportAll')}
+            title={t('askExportAll')}
+            onClick={() => void exportChats('all')}
+          >
+            <IconDownload />
           </button>
         </div>
       )}
@@ -1112,7 +1151,6 @@ export function KbAskPanel({
           }
           footerStart={
             <>
-              <AiModelPicker bridge={modelBridge} lang={lang} />
               <AiSkillsMenu
                 lang={lang}
                 listSkills={listSkillsForMenu}
@@ -1126,6 +1164,7 @@ export function KbAskPanel({
                 }
                 onManage={() => void window.aiOffice.openSkillsSettings?.().catch(() => {})}
               />
+              <AiModelPicker bridge={modelBridge} lang={lang} />
             </>
           }
           onChange={setDraft}
@@ -1365,6 +1404,26 @@ function IconFilePlus(): React.JSX.Element {
       <polyline points="14 2 14 8 20 8" />
       <line x1="12" y1="18" x2="12" y2="12" />
       <line x1="9" y1="15" x2="15" y2="15" />
+    </svg>
+  )
+}
+
+function IconDownload(): React.JSX.Element {
+  return (
+    <svg
+      width="11"
+      height="11"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
     </svg>
   )
 }

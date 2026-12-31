@@ -88,6 +88,13 @@ describe('escapeXmlText', () => {
     expect(escapeXmlText('a\u0000b\u000Bc\td\ne')).toBe('abc\td\ne')
     expect(escapeXmlText('<a & b>')).toBe('&lt;a &amp; b&gt;')
   })
+
+  it('strips noncharacters and lone surrogates that XML 1.0 also forbids', () => {
+    expect(escapeXmlText('a\uFFFEb\uFFFFc')).toBe('abc')
+    expect(escapeXmlText('x\uD800y')).toBe('xy')
+    expect(escapeXmlText('p\uDFFFq')).toBe('pq')
+    expect(escapeXmlText('ok 😀 end')).toBe('ok 😀 end')
+  })
 })
 
 describe('textHasComplexScript', () => {
@@ -598,11 +605,11 @@ describe('single-quoted drawing and table attributes', () => {
         sectPrExtra: '<w:headerReference w:type="default" r:id="rId60"/>',
       }),
     )
-    const run = doc.blocks[0]
-    expect(run.type).toBe('image')
-    expect(run.imageDataUrl).toMatch(/^data:image\/png;base64,/)
-    expect(run.imageWidthPx).toBe(96) // 914400 EMU / 9525
-    expect(run.imageHeightPx).toBe(48)
+    expect(doc.blocks[0].type).toBe('paragraph')
+    const picture = doc.blocks[0].runs![0].image!
+    expect(picture.dataUrl).toMatch(/^data:image\/png;base64,/)
+    expect(picture.widthPx).toBe(96) // 914400 EMU / 9525
+    expect(picture.heightPx).toBe(48)
     const [row] = doc.headerParas!.filter((p) => p.cells)
     expect(row.row).toMatchObject({ indentTwips: 70 })
     expect(row.cells!.map((c) => c.widthTwips)).toEqual([3544, 4376])

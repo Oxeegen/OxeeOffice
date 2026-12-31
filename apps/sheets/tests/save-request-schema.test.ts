@@ -43,6 +43,20 @@ describe('workbookSaveRequestSchema', () => {
     expect(() => workbookSaveRequestSchema.parse(emptyRequest('save'))).toThrow(/at least one edit/)
   })
 
+  it('accepts changed names in a workbook with thousands of them', () => {
+    const names = Array.from({ length: 5_000 }, (_, i) => ({
+      name: `Item_${i}_x`,
+      formula: `Data!$A$${i + 1}`,
+    }))
+    const preserveNames = names.map(({ name }) => ({ name, sheetIndex: 1 }))
+    expect(() =>
+      workbookSaveRequestSchema.parse({
+        ...emptyRequest('save'),
+        definedNamesState: { names, preserveNames },
+      }),
+    ).not.toThrow()
+  })
+
   it('accepts a save that only clears pictures in cells, however many', () => {
     const cellImageRemovals = Array.from({ length: 2_000 }, (_, index) => ({
       sheetId: `sheet-${Math.floor(index / 500)}`,
@@ -51,6 +65,18 @@ describe('workbookSaveRequestSchema', () => {
     }))
     expect(() =>
       workbookSaveRequestSchema.parse({ ...emptyRequest('save'), cellImageRemovals }),
+    ).not.toThrow()
+  })
+
+  it('accepts a save that deletes the rows of a filter, however many blocks they are', () => {
+    const structuralOps = Array.from({ length: 3_000 }, (_, block) => ({
+      sheetId: 'sheet-1',
+      kind: 'remove-rows',
+      index: 5_999 - 2 * block,
+      count: 1,
+    }))
+    expect(() =>
+      workbookSaveRequestSchema.parse({ ...emptyRequest('save'), structuralOps }),
     ).not.toThrow()
   })
 

@@ -1,5 +1,6 @@
 import type { Shape } from '../shared/board'
-import { bounds, type Box } from './geometry'
+import type { Box } from './geometry'
+import { drawnBounds } from './shape-layout'
 import { withPoolLinks } from './swimlanes'
 
 const MARGIN = 32
@@ -9,7 +10,7 @@ const MAX_SIDE = 4096
 export function pictureFrame(
   shapes: readonly Shape[],
 ): Box & { pixelWidth: number; pixelHeight: number } {
-  const box = bounds(shapes)
+  const box = drawnBounds(shapes)
   const width = Math.max(320, box.width + MARGIN * 2)
   const height = Math.max(200, box.height + MARGIN * 2)
   const scale = Math.min(1, MAX_SIDE / Math.max(width, height))
@@ -38,4 +39,31 @@ export function authoredCopy(node: Element): Element {
     part.removeAttribute('style')
   }
   return copy
+}
+
+export interface Picture {
+  markup: string
+  pixelWidth: number
+  pixelHeight: number
+}
+
+/** A picture of `shapes` on white, from the nodes they are drawn as. */
+export function pictureOf(shapes: readonly Shape[], drawn: readonly Element[]): Picture {
+  const frame = pictureFrame(shapes)
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', `${frame.x} ${frame.y} ${frame.width} ${frame.height}`)
+  svg.setAttribute('width', String(frame.pixelWidth))
+  svg.setAttribute('height', String(frame.pixelHeight))
+  const background = document.createElementNS(svg.namespaceURI!, 'rect')
+  background.setAttribute('x', String(frame.x))
+  background.setAttribute('y', String(frame.y))
+  background.setAttribute('width', String(frame.width))
+  background.setAttribute('height', String(frame.height))
+  background.setAttribute('fill', 'white')
+  svg.append(background, ...drawn.map(authoredCopy))
+  return {
+    markup: new XMLSerializer().serializeToString(svg),
+    pixelWidth: frame.pixelWidth,
+    pixelHeight: frame.pixelHeight,
+  }
 }

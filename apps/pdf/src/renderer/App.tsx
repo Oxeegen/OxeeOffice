@@ -7,7 +7,7 @@ import { GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { AiPanel } from './ai/AiPanel'
-import { AiAskPopover, type AskAnchorRect } from './AiAskPopover'
+import { AiAskPopover } from './AiAskPopover'
 import {
   createSavedAnnotCountsLoader,
   loadSavedAnnots,
@@ -45,6 +45,7 @@ import {
 } from './draw-prefs'
 import { useHandPan } from './hand-pan'
 import { ColorPickerPopover } from './ColorPicker'
+import { OpacityMenu, currentTransparency } from './OpacityMenu'
 import type { DrawTool, LocalDrawing, SavedNotePin } from './DrawLayer'
 import { NoteMarginColumn } from './NoteMargin'
 import type { NoteMarginDraft, NoteMarginThread } from './NoteMargin'
@@ -124,7 +125,7 @@ import { CropDialog, CutoutDialog, cropImagePng } from './ImageDialogs'
 import { cropRect, flipPixels, multiplyAlpha } from './image-bake'
 import type { CropFractions, ImageBakeOp } from './image-bake'
 import { removeBackground, type PixelImage } from './cutout'
-import { navAction, shouldHandleDocumentUndo } from './keyNav'
+import { navAction, shouldHandleDocumentUndo, waitsForDialog } from './keyNav'
 import { rowOfVisIdx, spreadRows, stepPage } from './spread'
 import { zoomStop } from '@genoffice/ui/view-control'
 import {
@@ -158,11 +159,22 @@ import { PrintDialog } from './PrintDialog'
 import { PasswordDialog } from './PasswordDialog'
 import { PropertiesDialog } from './PropertiesDialog'
 import { LinkDialog, type LinkDraft } from './LinkDialog'
+import { isModalOpen } from './modal-open'
 import { CertSignDialog } from './CertSignDialog'
 import { ProtectionDialog } from './ProtectionDialog'
 import { BatesDialog } from './BatesDialog'
 import { buildBatesInserts, type BatesConfig } from './bates'
 import { MeasureScaleDialog } from './MeasureScaleDialog'
+import {
+  MERGE_MAX,
+  MERGE_MIN,
+  MergePagesDialog,
+  PageRangeDialog,
+  SplitFileDialog,
+  PageSizeDialog,
+  SplitPagesDialog,
+} from './PageToolDialogs'
+import { StaticTextDialog } from './StaticTextDialog'
 import { formatLength, type MeasureScale } from './measure'
 import { SignaturesDialog, overallSignatureStatus } from './SignaturesDialog'
 import { SignatureDialog, fileToCanvas } from './SignatureDialog'
@@ -214,6 +226,10 @@ import {
   useRibbonCollapse,
   useAiSidebarEnabled,
   isCommandKey,
+  type AiAskAnchor,
+  NumberSpin,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
 } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import { useAutosave } from './useAutosave'
@@ -254,7 +270,6 @@ import {
   SIDEBAR_CHROME,
   clampSidebarW,
   loadSidebarW,
-  PAPER_SIZES,
   NOTE_MARGIN_W,
   parsePageRanges,
 } from './view-config'
@@ -864,11 +879,7 @@ export default function App() {
   const [staticText, setStaticText] = useState('')
   const [staticTextSize, setStaticTextSize] = useState(14)
   const [staticTextColor, setStaticTextColor] = useState('#111111')
-  const [staticTextColorOpen, setStaticTextColorOpen] = useState(false)
   const [staticTextAlign, setStaticTextAlign] = useState<'left' | 'center' | 'right'>('left')
-  useEffect(() => {
-    if (!staticTextDialog) setStaticTextColorOpen(false)
-  }, [staticTextDialog])
   const [staticTextEditTarget, setStaticTextEditTarget] = useState<
     | { kind: 'saved'; ref: PageImageRef; record: StaticFormFillRecord }
     | { kind: 'pending'; editId: string; record: StaticFormFillRecord }
@@ -1068,7 +1079,9 @@ export default function App() {
     if (drawTool) setAiRegionMode(false)
   }, [drawTool])
   /** Ask-AI popover opened from the markup bar; the anchor rect is captured at open */
-  const [askPop, setAskPop] = useState<{ rect: AskAnchorRect; excerpt: string } | null>(null)
+  const [askPop, setAskPop] = useState<{ rect: AiAskAnchor; excerpt: string } | null>(null)
+  /** a request left unsent in the Ask AI popover, back in the field the next time; this document only */
+  const askDraftRef = useRef('')
   /** Whole-document saved-annotation counts per original page for the AI context.
       The scan starts on first AI use, not when the document opens. */
   const [aiAnnotCounts, setAiAnnotCounts] = useState<SavedAnnotCounts | null>(null)
@@ -1164,18 +1177,14 @@ export default function App() {
   const [pwWrong, setPwWrong] = useState(false)
   const [extractDlg, setExtractDlg] = useState(false)
   const [extractInput, setExtractInput] = useState('')
-  const [extractInvalid, setExtractInvalid] = useState(false)
   const [splitDlg, setSplitDlg] = useState(false)
   const [splitInput, setSplitInput] = useState('1')
-  const [splitInvalid, setSplitInvalid] = useState(false)
   const [mergePagesDlg, setMergePagesDlg] = useState(false)
   const [mergeCount, setMergeCount] = useState('2')
-  const [mergeCountInvalid, setMergeCountInvalid] = useState(false)
   const [mergeDirection, setMergeDirection] = useState<'horizontal' | 'vertical'>('vertical')
   const [mergeSeparator, setMergeSeparator] = useState(false)
   const [replaceDlg, setReplaceDlg] = useState(false)
   const [replaceInput, setReplaceInput] = useState('')
-  const [replaceInvalid, setReplaceInvalid] = useState(false)
   const [pageSizeDlg, setPageSizeDlg] = useState(false)
   const [splitPagesDlg, setSplitPagesDlg] = useState(false)
   /** Page-crop dialog: rendered page bitmap + which page it shows */
@@ -1623,6 +1632,7 @@ export default function App() {
       if (!saved) {
         setAiSelection(null)
         setAskPop(null)
+        askDraftRef.current = ''
         setMarkups([])
         setRedactions([])
         redactionApplyConfirmedRef.current = false
@@ -3018,6 +3028,7 @@ export default function App() {
   }
 
   const openSearch = () => {
+    if (isModalOpen()) return
     setSearchOpen(true)
     requestAnimationFrame(() => {
       searchInputRef.current?.focus()
@@ -3213,7 +3224,7 @@ export default function App() {
       sel && !sel.isCollapsed && sel.rangeCount > 0
         ? sel.getRangeAt(0).getBoundingClientRect()
         : null
-    const rect: AskAnchorRect | null = box
+    const rect: AiAskAnchor | null = box
       ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
       : selPopup
         ? { left: selPopup.x, top: selPopup.y, right: selPopup.x, bottom: selPopup.y + 36 }
@@ -5055,6 +5066,7 @@ export default function App() {
   const friendlySaveError = (error: string): string => {
     const verify = /save-verify-failed pages=([\d,]+)/.exec(error)
     if (verify) return t('saveVerifyFailed', { pages: verify[1]!.split(',').join(', ') })
+    if (isWriteRefused(error)) return SAVE_REFUSED_LABELS[lang]
     return error
   }
 
@@ -5178,6 +5190,8 @@ export default function App() {
 
   // flushAll also writes the field whose card is open: callers that treat success as
   // "everything is in the file" (close-tab Save, flushThen) must not leave it behind
+  /** the last save to the document's own path was refused by the file or its folder */
+  const saveRefusedRef = useRef(false)
   const save = (autosave = false, flushAll = false): Promise<boolean> => {
     if (redactionRequestInFlightRef.current) return Promise.resolve(false)
     // A save is already writing: queue behind it instead of reporting failure — the
@@ -5254,6 +5268,7 @@ export default function App() {
         ...editsPayload(edits, noteFlush, fields),
       })
       if (!result.ok) {
+        saveRefusedRef.current = isWriteRefused(result.error)
         opFailed(result.error)
         return false
       }
@@ -5342,6 +5357,17 @@ export default function App() {
       for (const q of queued) q.resolve(ok)
     })
   })
+
+  /**
+   * A Save the user asked for: a write the file or its folder refuses goes on
+   * to the host's Save As. Autosave, close and export saves stay on `save`.
+   */
+  const saveByUser = (): void => {
+    saveRefusedRef.current = false
+    void save().then((ok) => {
+      if (!ok && saveRefusedRef.current) window.pdfApi.requestSaveAs()
+    })
+  }
 
   /**
    * Save As: apply pending edits onto the source bytes and write only to targetPath.
@@ -5860,6 +5886,8 @@ export default function App() {
       canDrawText round-trip runs — a second click must not run the confirm again
       (double undo step / duplicate insert) */
   const textInsertConfirmBusy = useRef(false)
+  /** the text the check refused: the dialog says so until it changes */
+  const [undrawableText, setUndrawableText] = useState<string | null>(null)
 
   const confirmTextInsert = async () => {
     const text = staticText.trim()
@@ -5873,7 +5901,7 @@ export default function App() {
       // An IPC error must not block inserting — the save path re-checks anyway.
       const drawable = await window.pdfApi.canDrawText(text).catch(() => true)
       if (!drawable) {
-        showNotice(t('textInsertNoFont'))
+        setUndrawableText(text)
         return
       }
       const config = textInsertConfig(
@@ -6455,6 +6483,7 @@ export default function App() {
     png: string,
     crop?: CropFractions,
     opacityBase?: string,
+    opacityPct?: number,
   ): boolean => {
     if (target.kind === 'existing') {
       const ref = target.ref
@@ -6471,6 +6500,7 @@ export default function App() {
           },
           origAbove: ref.aboveText,
           opacityBase,
+          opacityPct,
         },
       ])
       return plan.failures.length === 0
@@ -6484,7 +6514,7 @@ export default function App() {
         ? cropRectDisplay(cur.input.pageIndex, cur.input.rect, crop)
         : cropRect(cur.input.rect, crop)
     const plan = applyEditOpsRef.current([
-      { op: 'bakeImageEdit', id: target.id, image: png, rect, opacityBase },
+      { op: 'bakeImageEdit', id: target.id, image: png, rect, opacityBase, opacityPct },
     ])
     return plan.failures.length === 0
   }
@@ -6515,6 +6545,7 @@ export default function App() {
       out,
       op.kind === 'crop' ? op.crop : undefined,
       op.kind === 'opacity' ? src : undefined,
+      op.kind === 'opacity' ? Math.round((1 - op.alpha) * 100) : undefined,
     )
     if (landed) setSelected(null)
     return landed
@@ -6562,13 +6593,19 @@ export default function App() {
           return
         }
         applyEditOpsRef.current([
-          { op: 'patchImageEdit', id: target.id, input: { image: out }, opacityBase: prior },
+          {
+            op: 'patchImageEdit',
+            id: target.id,
+            input: { image: out },
+            opacityBase: prior,
+            opacityPct: pct,
+          },
         ])
         return
       }
       const src = await bakeSourcePng(target)
       const out = src ? await transformPngPixels(src, alpha) : null
-      if (out) commitBaked(target, out, undefined, src ?? undefined)
+      if (out) commitBaked(target, out, undefined, src ?? undefined, pct)
     })()
   }
 
@@ -7285,17 +7322,13 @@ export default function App() {
 
   const openExtractDlg = () => {
     setExtractInput(String(currentPage))
-    setExtractInvalid(false)
     setExtractDlg(true)
   }
 
   /** Extract dialog confirm: visible page-number ranges → original page indices */
   const confirmExtract = () => {
     const pages = parsePageRanges(extractInput, pageCount)
-    if (!pages) {
-      setExtractInvalid(true)
-      return
-    }
+    if (!pages) return
     setExtractDlg(false)
     void extractPagesToFile(pages.map((n) => n - 1))
   }
@@ -7360,17 +7393,13 @@ export default function App() {
 
   const openSplitDlg = () => {
     setSplitInput('1')
-    setSplitInvalid(false)
     setSplitDlg(true)
   }
 
   /** Split dialog confirm: every N pages becomes its own file (at least two output files) */
   const confirmSplit = () => {
     const n = Number(splitInput.trim())
-    if (!Number.isInteger(n) || n < 1 || n >= pageCount) {
-      setSplitInvalid(true)
-      return
-    }
+    if (!Number.isInteger(n) || n < 1 || n >= pageCount) return
     setSplitDlg(false)
     void splitPdfToFolder(n)
   }
@@ -7387,7 +7416,6 @@ export default function App() {
 
   const openMergePagesDlg = () => {
     setMergeCount('2')
-    setMergeCountInvalid(false)
     setMergeDirection('vertical')
     setMergeSeparator(false)
     setMergePagesDlg(true)
@@ -7396,27 +7424,20 @@ export default function App() {
   /** N-up "merge pages" with WPS-style options; output written to a new file */
   const confirmMergePages = () => {
     const n = Number(mergeCount.trim())
-    if (!Number.isInteger(n) || n < 2 || n > 16) {
-      setMergeCountInvalid(true)
-      return
-    }
+    if (!Number.isInteger(n) || n < MERGE_MIN || n > MERGE_MAX) return
     setMergePagesDlg(false)
     void mergePagesToFile(n, mergeDirection, mergeSeparator)
   }
 
   const openReplaceDlg = () => {
     setReplaceInput(String(currentPage))
-    setReplaceInvalid(false)
     setReplaceDlg(true)
   }
 
   /** Replace dialog confirm: visible page-number ranges → original indices; main picks the source PDF */
   const confirmReplace = () => {
     const pages = parsePageRanges(replaceInput, pageCount)
-    if (!pages) {
-      setReplaceInvalid(true)
-      return
-    }
+    if (!pages) return
     setReplaceDlg(false)
     void replacePagesOnDisk(pages.map((n) => n - 1))
   }
@@ -8070,7 +8091,6 @@ export default function App() {
   const highlightWrapRef = useRef<HTMLDivElement | null>(null)
   const opacityBtnRef = useRef<HTMLButtonElement | null>(null)
   const opacityMenuRef = useRef<HTMLDivElement | null>(null)
-  const staticColorFieldRef = useRef<HTMLDivElement | null>(null)
   const convertWrapRef = useRef<HTMLDivElement | null>(null)
 
   // Thumbnail context menu
@@ -8149,11 +8169,6 @@ export default function App() {
     inside: () => [opacityBtnRef.current, opacityMenuRef.current],
   })
 
-  // Color popover inside the static-text dialog (the dialog itself stays open)
-  useDismissablePopover(staticTextColorOpen, () => setStaticTextColorOpen(false), {
-    inside: () => [staticColorFieldRef.current],
-  })
-
   // Converter dropdown (Home tab)
   useDismissablePopover(convertOpen, () => setConvertOpen(false), {
     inside: () => [convertWrapRef.current],
@@ -8167,7 +8182,12 @@ export default function App() {
         window.pdfApi.sendCloseSaveResult(false)
         return
       }
-      void save(false, flushAll).then((ok) => window.pdfApi.sendCloseSaveResult(ok))
+      // without flushAll this is the menu's Save, which the user chose
+      if (!flushAll) saveRefusedRef.current = false
+      void save(false, flushAll).then((ok) => {
+        window.pdfApi.sendCloseSaveResult(ok)
+        if (!ok && !flushAll && saveRefusedRef.current) window.pdfApi.requestSaveAs()
+      })
     })
   })
 
@@ -8185,7 +8205,9 @@ export default function App() {
 
   // Shell menu Print → same dialog as the ribbon button / ⌘P
   useEffect(() => {
-    return window.pdfApi.onPrintRequest(print.openPrintDlg)
+    return window.pdfApi.onPrintRequest(() => {
+      if (!isModalOpen()) print.openPrintDlg()
+    })
   })
 
   // Shortcuts: ⌘S/⌘F/⌘P/⌘±/⌘0 + page navigation (only ⌘ combos kept while an input control is focused)
@@ -8193,16 +8215,23 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (redactionRequestInFlightRef.current) return
       const target = e.target as HTMLElement | null
+      // in a dialog every control has its own keys, a list button too
+      const modal = isModalOpen()
       const inEditable =
-        !!target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
+        modal ||
+        (!!target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable))
       // ⌘ on the Mac, Ctrl elsewhere: ⌃F in a form field stays the Mac's forward-character key
       if (!shouldHandleDocumentUndo(e.target, e.key, isCommandKey(e))) return
       if (isCommandKey(e)) {
         const k = e.key.toLowerCase()
+        if (modal && waitsForDialog(k)) {
+          e.preventDefault()
+          return
+        }
         if (ribbonTab === 'formDesign' && !formDesignPreview && !inEditable) {
           if (k === 'c' && selectedFormFieldIds.length > 0) {
             e.preventDefault()
@@ -8230,7 +8259,7 @@ export default function App() {
         }
         if (k === 's') {
           e.preventDefault()
-          void save()
+          saveByUser()
         } else if (k === 'z') {
           e.preventDefault()
           if (e.shiftKey) redo()
@@ -8256,7 +8285,7 @@ export default function App() {
       }
       if (e.key === 'Escape') {
         // Modal dialogs own Escape; the states behind them must not react too
-        if (signDlg || sealDlg || stampDlg || propsDlg) return
+        if (modal) return
         if (askPop) setAskPop(null)
         else if (textDraft) setTextDraft(null)
         else if (pendingTextInsert) setPendingTextInsert(null)
@@ -8750,6 +8779,7 @@ export default function App() {
     runAiPreset,
     runRedactFind,
     save,
+    saveByUser,
     saveError,
     saveState,
     scale,
@@ -9975,7 +10005,10 @@ export default function App() {
                                           }
                                         }}
                                       >
-                                        <div ref={textEditBarRef} className="pdf-textedit-bar">
+                                        <div
+                                          ref={textEditBarRef}
+                                          className="pdf-textedit-bar gs-controls"
+                                        >
                                           {(editFonts.length > 0 || fontFamilies.length > 0) && (
                                             <Dropdown
                                               className="pdf-textedit-fontsel"
@@ -10022,27 +10055,28 @@ export default function App() {
                                               }}
                                             />
                                           )}
-                                          <input
-                                            className="pdf-textedit-sizenum"
-                                            type="number"
-                                            min={4}
-                                            max={200}
-                                            data-tip={t('watermarkSize')}
-                                            value={
-                                              textDraft.size ??
-                                              Math.round(textDraft.fontSize * 10) / 10
-                                            }
-                                            onChange={(e) => {
-                                              const v = Number(e.target.value)
-                                              if (v >= 1) {
-                                                applyDraftStyle(
-                                                  () => ({ size: v }),
-                                                  (d) => ({ ...d, size: v }),
-                                                  false,
-                                                )
+                                          <NumberSpin>
+                                            <input
+                                              type="number"
+                                              min={4}
+                                              max={200}
+                                              data-tip={t('watermarkSize')}
+                                              value={
+                                                textDraft.size ??
+                                                Math.round(textDraft.fontSize * 10) / 10
                                               }
-                                            }}
-                                          />
+                                              onChange={(e) => {
+                                                const v = Number(e.target.value)
+                                                if (v >= 1) {
+                                                  applyDraftStyle(
+                                                    () => ({ size: v }),
+                                                    (d) => ({ ...d, size: v }),
+                                                    false,
+                                                  )
+                                                }
+                                              }}
+                                            />
+                                          </NumberSpin>
                                           <button
                                             className={`pdf-textedit-toggle${textDraft.bold ? ' active' : ''}`}
                                             data-tip={t('texteditBold')}
@@ -10073,6 +10107,8 @@ export default function App() {
                                               }}
                                               data-tip={t('drawColor')}
                                               aria-label={t('drawColor')}
+                                              aria-haspopup="dialog"
+                                              aria-expanded={draftColorOpen}
                                               onClick={() => setDraftColorOpen((v) => !v)}
                                             />
                                             {draftColorOpen && (
@@ -10866,6 +10902,10 @@ export default function App() {
                 rect={askPop.rect}
                 excerpt={askPop.excerpt}
                 readOnly={readOnly}
+                draft={askDraftRef.current}
+                onDraft={(text) => {
+                  askDraftRef.current = text
+                }}
                 onSend={(text) => {
                   setAskPop(null)
                   runAiPreset(text)
@@ -10949,6 +10989,8 @@ export default function App() {
                       type="button"
                       data-tip={t('imageOpacity')}
                       aria-label={t('imageOpacity')}
+                      aria-haspopup="menu"
+                      aria-expanded={opacityMenu}
                       onClick={() => setOpacityMenu((v) => !v)}
                     >
                       <FluentIcon name="transparency" size={16} />
@@ -10962,20 +11004,19 @@ export default function App() {
                       <FluentIcon name="changePicture" size={16} />
                     </button>
                     {opacityMenu && (
-                      <div ref={opacityMenuRef} className="pdf-opacity-menu">
-                        {[0, 15, 30, 50, 65, 80, 95].map((p) => (
-                          <button
-                            key={p}
-                            type="button"
-                            onClick={() => {
-                              setOpacityMenu(false)
-                              applyImageOpacity(p)
-                            }}
-                          >
-                            {p}%
-                          </button>
-                        ))}
-                      </div>
+                      <OpacityMenu
+                        menuRef={opacityMenuRef}
+                        label={t('imageOpacity')}
+                        current={currentTransparency(
+                          selected.kind === 'imageEdit'
+                            ? imageEdits.find((e) => e.id === selected.id)
+                            : undefined,
+                        )}
+                        onPick={(p) => {
+                          setOpacityMenu(false)
+                          applyImageOpacity(p)
+                        }}
+                      />
                     )}
                     <span className="pdf-del-popup-sep" />
                     <button type="button" onClick={toggleImageLayer}>
@@ -11406,309 +11447,98 @@ export default function App() {
               />
             )}
             {staticTextDialog && (
-              <div
-                className="pdf-modal-mask"
-                onClick={() => {
+              <StaticTextDialog
+                t={t}
+                title={t(
+                  staticTextPurpose === 'insert'
+                    ? textInsertEditId
+                      ? 'editInsertedText'
+                      : 'insertTextTitle'
+                    : staticTextEditTarget
+                      ? 'formEditText'
+                      : 'formAddTextTitle',
+                )}
+                text={staticText}
+                undrawable={staticTextPurpose === 'insert' && staticText.trim() === undrawableText}
+                size={staticTextSize}
+                color={staticTextColor}
+                align={staticTextAlign}
+                onText={setStaticText}
+                onSize={setStaticTextSize}
+                onColor={setStaticTextColor}
+                onAlign={setStaticTextAlign}
+                onConfirm={confirmStaticFormText}
+                onCancel={() => {
                   setStaticTextDialog(false)
                   setStaticTextEditTarget(null)
                   setTextInsertEditId(null)
                 }}
-              >
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="pdf-modal-title">
-                    {t(
-                      staticTextPurpose === 'insert'
-                        ? textInsertEditId
-                          ? 'editInsertedText'
-                          : 'insertTextTitle'
-                        : staticTextEditTarget
-                          ? 'formEditText'
-                          : 'formAddTextTitle',
-                    )}
-                  </div>
-                  <textarea
-                    className="pdf-modal-textarea"
-                    value={staticText}
-                    placeholder={t('formAddTextPlaceholder')}
-                    autoFocus
-                    onChange={(e) => setStaticText(e.target.value)}
-                  />
-                  <label className="pdf-field">
-                    <span>{t('formTextSize')}</span>
-                    <input
-                      className="pdf-modal-input"
-                      type="number"
-                      min={6}
-                      max={72}
-                      value={staticTextSize}
-                      onChange={(e) =>
-                        setStaticTextSize(Math.min(72, Math.max(6, Number(e.target.value) || 14)))
-                      }
-                    />
-                  </label>
-                  <div className="pdf-field-grid">
-                    <div ref={staticColorFieldRef} className="pdf-field pdf-color-field">
-                      <span>{t('formTextColor')}</span>
-                      <button
-                        type="button"
-                        className="pdf-color-trigger"
-                        aria-expanded={staticTextColorOpen}
-                        onClick={() => setStaticTextColorOpen((open) => !open)}
-                      >
-                        <span
-                          className="pdf-color-trigger-swatch"
-                          style={{ background: staticTextColor }}
-                        />
-                        <span>{staticTextColor.toUpperCase()}</span>
-                      </button>
-                      {staticTextColorOpen && (
-                        <ColorPickerPopover
-                          value={staticTextColor}
-                          onPick={setStaticTextColor}
-                          onClose={() => setStaticTextColorOpen(false)}
-                        />
-                      )}
-                    </div>
-                    <label className="pdf-field">
-                      <span>{t('formTextAlign')}</span>
-                      <Dropdown
-                        className="pdf-modal-dd"
-                        ariaLabel={t('formTextAlign')}
-                        value={staticTextAlign}
-                        options={[
-                          { value: 'left', label: t('formAlignLeft') },
-                          { value: 'center', label: t('formAlignCenter') },
-                          { value: 'right', label: t('formAlignRight') },
-                        ]}
-                        onPick={setStaticTextAlign}
-                      />
-                    </label>
-                  </div>
-                  <div className="pdf-modal-actions">
-                    <button
-                      className="pdf-modal-btn"
-                      onClick={() => {
-                        setStaticTextDialog(false)
-                        setStaticTextEditTarget(null)
-                        setTextInsertEditId(null)
-                      }}
-                    >
-                      {t('cancel')}
-                    </button>
-                    <button
-                      className="pdf-modal-btn primary"
-                      disabled={!staticText.trim()}
-                      onClick={confirmStaticFormText}
-                    >
-                      {t('ok')}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              />
             )}
             {extractDlg && (
-              <div className="pdf-modal-mask" onClick={() => setExtractDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="pdf-modal-title">{t('extractRangeTitle')}</div>
-                  <input
-                    className={`pdf-modal-input${extractInvalid ? ' invalid' : ''}`}
-                    value={extractInput}
-                    placeholder={t('extractRangeHint', { total: pageCount })}
-                    autoFocus
-                    onChange={(e) => {
-                      setExtractInput(e.target.value)
-                      setExtractInvalid(false)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') confirmExtract()
-                      else if (e.key === 'Escape') setExtractDlg(false)
-                    }}
-                  />
-                  <div className="pdf-modal-actions">
-                    <button className="pdf-modal-btn" onClick={() => setExtractDlg(false)}>
-                      {t('cancel')}
-                    </button>
-                    <button className="pdf-modal-btn primary" onClick={confirmExtract}>
-                      {t('ok')}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <PageRangeDialog
+                t={t}
+                title={t('extractRangeTitle')}
+                value={extractInput}
+                hint={t('extractRangeHint', { total: pageCount })}
+                pageCount={pageCount}
+                onChange={setExtractInput}
+                onConfirm={confirmExtract}
+                onCancel={() => setExtractDlg(false)}
+              />
             )}
             {splitDlg && (
-              <div className="pdf-modal-mask" onClick={() => setSplitDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="pdf-modal-title">{t('splitDlgTitle')}</div>
-                  <input
-                    className={`pdf-modal-input${splitInvalid ? ' invalid' : ''}`}
-                    value={splitInput}
-                    placeholder={t('splitDlgHint', { total: pageCount })}
-                    autoFocus
-                    onChange={(e) => {
-                      setSplitInput(e.target.value)
-                      setSplitInvalid(false)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') confirmSplit()
-                      else if (e.key === 'Escape') setSplitDlg(false)
-                    }}
-                  />
-                  <div className="pdf-modal-actions">
-                    <button className="pdf-modal-btn" onClick={() => setSplitDlg(false)}>
-                      {t('cancel')}
-                    </button>
-                    <button className="pdf-modal-btn primary" onClick={confirmSplit}>
-                      {t('ok')}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <SplitFileDialog
+                t={t}
+                pageCount={pageCount}
+                value={splitInput}
+                onChange={setSplitInput}
+                onConfirm={confirmSplit}
+                onCancel={() => setSplitDlg(false)}
+              />
             )}
             <PrintDialog print={print} />
             {mergePagesDlg && (
-              <div className="pdf-modal-mask" onClick={() => setMergePagesDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="pdf-modal-title">{t('mergePages')}</div>
-                  <div className="pdf-modal-hint">{t('mergePagesHint', { total: pageCount })}</div>
-                  <label className="pdf-modal-row">
-                    <span>{t('mergePagesCount')}</span>
-                    <input
-                      className={`pdf-modal-input${mergeCountInvalid ? ' invalid' : ''}`}
-                      value={mergeCount}
-                      autoFocus
-                      onChange={(e) => {
-                        setMergeCount(e.target.value)
-                        setMergeCountInvalid(false)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') confirmMergePages()
-                        else if (e.key === 'Escape') setMergePagesDlg(false)
-                      }}
-                    />
-                  </label>
-                  <div className="pdf-modal-row">
-                    <span>{t('mergePagesSeq')}</span>
-                    <label className="pdf-modal-check">
-                      <input
-                        type="radio"
-                        name="merge-seq"
-                        checked={mergeDirection === 'horizontal'}
-                        onChange={() => setMergeDirection('horizontal')}
-                      />
-                      {t('seqHorizontal')}
-                    </label>
-                    <label className="pdf-modal-check">
-                      <input
-                        type="radio"
-                        name="merge-seq"
-                        checked={mergeDirection === 'vertical'}
-                        onChange={() => setMergeDirection('vertical')}
-                      />
-                      {t('seqVertical')}
-                    </label>
-                  </div>
-                  <label className="pdf-modal-check">
-                    <input
-                      type="checkbox"
-                      checked={mergeSeparator}
-                      onChange={(e) => setMergeSeparator(e.target.checked)}
-                    />
-                    {t('mergePagesSeparator')}
-                  </label>
-                  <div className="pdf-modal-actions">
-                    <button className="pdf-modal-btn" onClick={() => setMergePagesDlg(false)}>
-                      {t('cancel')}
-                    </button>
-                    <button className="pdf-modal-btn primary" onClick={confirmMergePages}>
-                      {t('ok')}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <MergePagesDialog
+                t={t}
+                pageCount={pageCount}
+                count={mergeCount}
+                direction={mergeDirection}
+                separator={mergeSeparator}
+                onCount={setMergeCount}
+                onDirection={setMergeDirection}
+                onSeparator={setMergeSeparator}
+                onConfirm={confirmMergePages}
+                onCancel={() => setMergePagesDlg(false)}
+              />
             )}
             {replaceDlg && (
-              <div className="pdf-modal-mask" onClick={() => setReplaceDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="pdf-modal-title">{t('replacePages')}</div>
-                  <input
-                    className={`pdf-modal-input${replaceInvalid ? ' invalid' : ''}`}
-                    value={replaceInput}
-                    placeholder={t('replaceRangeHint', { total: pageCount })}
-                    autoFocus
-                    onChange={(e) => {
-                      setReplaceInput(e.target.value)
-                      setReplaceInvalid(false)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') confirmReplace()
-                      else if (e.key === 'Escape') setReplaceDlg(false)
-                    }}
-                  />
-                  <div className="pdf-modal-actions">
-                    <button className="pdf-modal-btn" onClick={() => setReplaceDlg(false)}>
-                      {t('cancel')}
-                    </button>
-                    <button className="pdf-modal-btn primary" onClick={confirmReplace}>
-                      {t('ok')}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <PageRangeDialog
+                t={t}
+                title={t('replacePages')}
+                value={replaceInput}
+                hint={t('replaceRangeHint', { total: pageCount })}
+                pageCount={pageCount}
+                onChange={setReplaceInput}
+                onConfirm={confirmReplace}
+                onCancel={() => setReplaceDlg(false)}
+              />
             )}
             {pageSizeDlg && (
-              <div className="pdf-modal-mask" onClick={() => setPageSizeDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="pdf-modal-title">{t('pageSize')}</div>
-                  <div className="pdf-modal-hint">{t('pageSizeHint', { total: pageCount })}</div>
-                  <div className="pdf-modal-actions merge-pages-options">
-                    {PAPER_SIZES.slice(0, 3).map((p) => (
-                      <button
-                        key={p.label}
-                        className="pdf-modal-btn"
-                        onClick={() => applyPageSize(p.w, p.h)}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pdf-modal-actions merge-pages-options">
-                    {PAPER_SIZES.slice(3).map((p) => (
-                      <button
-                        key={p.label}
-                        className="pdf-modal-btn"
-                        onClick={() => applyPageSize(p.w, p.h)}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pdf-modal-actions">
-                    <button className="pdf-modal-btn" onClick={() => setPageSizeDlg(false)}>
-                      {t('cancel')}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <PageSizeDialog
+                t={t}
+                pageCount={pageCount}
+                onPick={applyPageSize}
+                onCancel={() => setPageSizeDlg(false)}
+              />
             )}
             {splitPagesDlg && (
-              <div className="pdf-modal-mask" onClick={() => setSplitPagesDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="pdf-modal-title">{t('splitPages')}</div>
-                  <div className="pdf-modal-hint">{t('splitPagesHint', { total: pageCount })}</div>
-                  <div className="pdf-modal-actions merge-pages-options">
-                    {([2, 4, 9] as const).map((n) => (
-                      <button key={n} className="pdf-modal-btn" onClick={() => runSplitPages(n)}>
-                        {t('splitNLabel', { n })}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pdf-modal-actions">
-                    <button className="pdf-modal-btn" onClick={() => setSplitPagesDlg(false)}>
-                      {t('cancel')}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <SplitPagesDialog
+                t={t}
+                pageCount={pageCount}
+                onPick={runSplitPages}
+                onCancel={() => setSplitPagesDlg(false)}
+              />
             )}
             {pageCropDlg && (
               <CropDialog
@@ -11716,7 +11546,7 @@ export default function App() {
                 title={t('cropPages')}
                 image={pageCropDlg.png}
                 extraFooter={
-                  <label className="pdf-modal-check">
+                  <label className="dlg-check">
                     <input
                       type="checkbox"
                       checked={cropAllPages}

@@ -249,9 +249,23 @@ export interface AiMediaSettings {
   provider?: AiMediaProviderId | undefined
 }
 
-/** web/image search backends; Parallel and Keenable take a user key or run free and keyless */
+/**
+ * web/image search backends; Parallel and Keenable take a user key or run free and keyless;
+ * gensearch is a self-hosted Gen Search index reached at a user-given base URL
+ */
 // OxeeOffice brand hook: oxeegen
-export type AiSearchProviderId = 'oxeegen' | 'genspark' | 'serper' | 'serply' | 'searchapi' | 'tavily' | 'parallel' | 'exa' | 'firecrawl' | 'keenable'
+export type AiSearchProviderId =
+  | 'oxeegen'
+  | 'genspark'
+  | 'serper'
+  | 'serply'
+  | 'searchapi'
+  | 'tavily'
+  | 'parallel'
+  | 'exa'
+  | 'firecrawl'
+  | 'keenable'
+  | 'gensearch'
 
 export interface AiSearchProviderMeta {
   id: AiSearchProviderId
@@ -264,9 +278,15 @@ export interface AiSearchProviderMeta {
 export interface AiSearchSettings {
   provider: AiSearchProviderId
   // OxeeOffice brand hook: oxeegen optional, so upstream's default literal stays valid
-  providers: Record<Exclude<AiSearchProviderId, 'genspark' | 'oxeegen'>, { apiKey: string }> & {
-    oxeegen?: { apiKey: string }
+  providers: Record<Exclude<AiSearchProviderId, 'genspark' | 'oxeegen'>, AiSearchProviderConfig> & {
+    oxeegen?: AiSearchProviderConfig
   }
+}
+
+export interface AiSearchProviderConfig {
+  apiKey: string
+  /** gensearch only: where the index answers (e.g. http://192.168.1.20:8199) */
+  baseUrl?: string
 }
 
 export interface AiSettings {

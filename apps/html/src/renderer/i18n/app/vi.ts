@@ -165,7 +165,9 @@ export const vi = {
   imageResetSize: 'Đặt lại kích thước',
   imageCutoutTolerance: 'Độ dung sai',
   imageCutoutHint:
-    'Màu nền được lấy mẫu từ các cạnh của hình ảnh; độ dung sai cao hơn sẽ xóa nhiều màu tương đồng hơn. Đã xóa khoảng {pct}% số pixel trong bản xem trước này.',
+    'Màu nền được lấy mẫu từ các cạnh của hình ảnh; độ dung sai cao hơn sẽ xóa nhiều màu tương đồng hơn.',
+  imageCutoutRemoved: ' Đã xóa khoảng {pct}% số pixel trong bản xem trước này.',
+  imageCutoutAlmostAll: 'Gần như toàn bộ hình ảnh sẽ bị xóa; hãy giảm độ dung sai.',
   imageCropHint:
     'Kéo các chốt hoặc di chuyển hộp để chọn vùng muốn giữ lại; nhấn Enter để áp dụng, Esc để hủy',
   imageApply: 'Áp dụng',
@@ -181,4 +183,15 @@ export const vi = {
   presentNewTab: 'Thẻ mới',
   base64Badge: '[dữ liệu Base64 · {size}]',
   base64Tooltip: 'Dữ liệu Base64 (khoảng {size})',
+  startTitle: 'Tự bắt đầu',
+  startBlank: 'Trang trống',
+  startBlankHint: 'Tạo từ đầu',
+  startPasteHtml: 'Dán HTML',
+  startPasteHtmlHint: 'Biến mã đã sao chép thành trang',
+  startOpenFile: 'Mở tệp',
+  startOpenFileHint: 'Tiếp tục với tệp có sẵn',
+  startPasteEmpty: 'Hãy sao chép mã HTML trước, rồi chọn Dán HTML',
+  canvasAwaitAnswer: 'AI đang chờ câu trả lời của bạn',
+  canvasAwaitConfirm: 'Kế hoạch đang chờ bạn xác nhận',
+  canvasWriting: 'Đang tạo trang',
 } satisfies Record<keyof typeof zh, string>

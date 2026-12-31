@@ -1,10 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { execSync } from 'node:child_process'
-import { copyFile, mkdtemp } from 'node:fs/promises'
+import { copyFile, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import { pressCell } from './sheets-grid'
+
+// sheets-grid asks the grid engine where a cell is; exposed only under this env var
+process.env.GENOFFICE_DEBUG_HOOKS = '1'
 
 /**
  * AutoSave used to reopen the workbook after every write: the grid was torn
@@ -13,26 +16,13 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
  */
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 
-async function freeCell(page: Page): Promise<{ x: number; y: number }> {
-  const grid = await page.evaluate(() => {
-    for (const canvas of document.querySelectorAll('canvas')) {
-      const rect = canvas.getBoundingClientRect()
-      if (rect.width > 500 && rect.height > 300) return { x: rect.x, y: rect.y }
-    }
-    return null
-  })
-  if (!grid) throw new Error('worksheet canvas not found')
-  // a column to the right of the fixture's own cells, row 1
-  return { x: grid.x + 46 + 5 * 88 + 40, y: grid.y + 24 + 12 }
-}
-
-function savedText(path: string): string {
+function textIn(path: string): string {
   return execSync(
     `unzip -p "${path}" xl/worksheets/sheet1.xml xl/sharedStrings.xml 2>/dev/null || true`,
   ).toString()
 }
 
-test('sheets: AutoSave writes the file without rebuilding the grid or closing the cell editor', async () => {
+async function autoSaveKeepsGrid(kind: 'file' | 'new workbook'): Promise<void> {
   const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-autosave-'))
   const workbook = join(scratch, 'autosave.xlsx')
   await copyFile(FIXTURE, workbook)
@@ -40,10 +30,18 @@ test('sheets: AutoSave writes the file without rebuilding the grid or closing th
   const launched = await launchShell({
     onboardingSeen: true,
     videoDir: 'sheets-autosave-keeps-grid',
-    openFile: workbook,
+    ...(kind === 'file' ? { openFile: workbook } : {}),
     settings: { autoSaveDefault: true, autoSaveDefaultUpdatedAt: Date.now() },
   })
+  // A new workbook has no file yet. After a crash, this copy brings its work back.
+  const copies = join(launched.userDataDir, 'sheets-autosave')
+  const savedText = async (): Promise<string> => {
+    if (kind === 'file') return textIn(workbook)
+    const names = await readdir(copies).catch(() => [])
+    return names.map((name) => (name.endsWith('.xlsx') ? textIn(join(copies, name)) : '')).join('')
+  }
   try {
+    if (kind === 'new workbook') await launched.page.locator('.quick-card').nth(1).click()
     const sheets = await waitForPageWithUrl(launched.app, '://sheets/')
     await sheets.waitForFunction(() => document.body.textContent?.includes('Sheet1'), null, {
       timeout: 30_000,
@@ -73,8 +71,8 @@ test('sheets: AutoSave writes the file without rebuilding the grid or closing th
     // the AutoSave tick runs every 30 s and when the window loses focus
     const autoSaveTick = () => sheets.evaluate(() => window.dispatchEvent(new Event('blur')))
 
-    const cell = await freeCell(sheets)
-    await sheets.mouse.click(cell.x, cell.y)
+    // F1: to the right of the fixture's own cells
+    await pressCell(sheets, 0, 5)
     await sheets.keyboard.type('first', { delay: 40 })
     await sheets.keyboard.press('Enter')
     await sheets.waitForTimeout(400)
@@ -83,19 +81,36 @@ test('sheets: AutoSave writes the file without rebuilding the grid or closing th
     await autoSaveTick()
     await sheets.keyboard.type('secondcellvalue', { delay: 60 })
     await sheets.keyboard.press('Enter')
-    await expect(() => expect(savedText(workbook)).toContain('>first<')).toPass({
-      timeout: 15_000,
-    })
+    await expect.poll(savedText, { timeout: 15_000 }).toContain('>first<')
     expect(await gridRebuilds()).toBe(0)
 
     await sheets.waitForTimeout(400)
     await autoSaveTick()
-    await expect(() => expect(savedText(workbook)).toContain('>secondcellvalue<')).toPass({
-      timeout: 15_000,
-    })
-    expect(savedText(workbook)).toContain('>first<')
+    await expect.poll(savedText, { timeout: 15_000 }).toContain('>secondcellvalue<')
+    expect(await savedText()).toContain('>first<')
     expect(await gridRebuilds()).toBe(0)
+
+    // Closing only asks about work that has no file.
+    const questions = await launched.app.evaluateHandle(({ dialog }) => {
+      const asked = { count: 0 }
+      dialog.showMessageBox = async () => {
+        asked.count += 1
+        return { response: 1, checkboxChecked: false }
+      }
+      return asked
+    })
+    await sheets.waitForTimeout(1_000)
+    const shell = await waitForPageWithUrl(launched.app, 'shell/out')
+    await shell.locator('.tab-close').last().click()
+    await expect(shell.locator('.tab-close')).toHaveCount(0, { timeout: 15_000 })
+    expect(await questions.evaluate(({ count }) => count)).toBe(kind === 'file' ? 0 : 1)
   } finally {
     await closeAndSaveVideo(launched, 'sheets-autosave-keeps-grid')
   }
-})
+}
+
+test('sheets: AutoSave writes the file without rebuilding the grid or closing the cell editor', () =>
+  autoSaveKeepsGrid('file'))
+
+test('sheets: AutoSave leaves the grid and the cell editor of a new workbook alone, too', () =>
+  autoSaveKeepsGrid('new workbook'))

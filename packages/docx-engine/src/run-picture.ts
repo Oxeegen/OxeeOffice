@@ -10,6 +10,7 @@ import {
 } from './generate'
 import { HF_DRAWING_RE, hfMovablePictureFrag, picTransformOf, runPictureAnchorOf } from './parse'
 import { decodeEntities } from './parse-xml-text'
+import { noteTurnRoom } from './picture-turn'
 import type { HfPictureEdit, ImageWrap } from './types'
 
 const EMU_PER_PX = 9525
@@ -72,6 +73,9 @@ export interface RunPictureGeometry {
   relH?: 'page' | 'margin' | null
   relV?: 'page' | 'margin' | 'line' | null
   lineCenterV?: boolean | null
+  /** a margin-relative align pair (Word's Position presets), written when no offset is given */
+  posH?: 'left' | 'center' | 'right' | null
+  posV?: 'top' | 'center' | 'bottom' | null
   /** degrees clockwise and mirror flips of the picture's own a:xfrm; undefined keeps the file's */
   rotDeg?: number | null
   flipH?: boolean | null
@@ -103,6 +107,8 @@ export function patchRunPictureXml(xml: string, next: RunPictureGeometry): strin
   let out = turn(xml, next)
   if (next.zOrder !== undefined) out = applyImageZOrder(out, next.zOrder)
   const curWrap = cur.wrap ?? null
+  const align =
+    x == null && y == null && next.posH && next.posV ? { h: next.posH, v: next.posV } : undefined
   if (wrap !== curWrap) {
     if (!wrap || !/<wp:anchor[\s>]/.test(out)) {
       // in-line <-> floating: the anchor is rebuilt; a known offset pins it
@@ -114,6 +120,9 @@ export function patchRunPictureXml(xml: string, next: RunPictureGeometry): strin
         placed
           ? { x: x ?? 0, y: y ?? 0, relH: next.relH ?? 'column', relV: frameV(next.relV) }
           : undefined,
+        align,
+        // the rebuilt anchor starts at the base rank
+        next.zOrder,
       )
       return resize(distances(out, next), next)
     }
@@ -137,6 +146,17 @@ export function patchRunPictureXml(xml: string, next: RunPictureGeometry): strin
         /<wp:positionV\b[\s\S]*?<\/wp:positionV>/,
         `<wp:positionV relativeFrom="${relV ?? 'paragraph'}"><wp:posOffset>${Math.round(y)}</wp:posOffset></wp:positionV>`,
       )
+    }
+    if (align && (align.h !== (cur.posH ?? null) || align.v !== (cur.posV ?? null))) {
+      out = out
+        .replace(
+          /<wp:positionH\b[\s\S]*?<\/wp:positionH>/,
+          `<wp:positionH relativeFrom="margin"><wp:align>${align.h}</wp:align></wp:positionH>`,
+        )
+        .replace(
+          /<wp:positionV\b[\s\S]*?<\/wp:positionV>/,
+          `<wp:positionV relativeFrom="margin"><wp:align>${align.v}</wp:align></wp:positionV>`,
+        )
     }
     // after the place is written: the wrap reads back off the anchor as a whole
     if (wrap !== curWrap) out = swapAnchorWrap(out, wrap)
@@ -195,8 +215,7 @@ function resize(xml: string, next: RunPictureGeometry): string {
     ? resizeAnchoredPictureXml(xml, w, h)
     : resizeInlinePictureXml(xml, w, h)
   // the room a turn takes is that of the new size
-  const { rotDeg } = picTransformOf(out)
-  return out === xml || !rotDeg ? out : patchImageParagraphXml(out, { rotDeg })
+  return out === xml || !picTransformOf(out).rotDeg ? out : noteTurnRoom(xml, out)
 }
 
 /** The alternative text of a run-level picture; null when its fragment has nowhere to hold one (VML). */

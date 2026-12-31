@@ -207,7 +207,8 @@ const inlinePicture = (id: number, w: number, h: number) =>
 const PRESETS = (['bottom', 'center', 'top'] as const).flatMap((v) =>
   (['left', 'center', 'right'] as const).map((h) => ({ h, v })),
 )
-const PICTURE = '.doc-page[contenteditable="true"] .doc-protected img'
+// in the line it is a character of its paragraph, at a preset place a block of its own
+const PICTURE = '.doc-page[contenteditable="true"] img:not(.ProseMirror-separator)'
 
 /** the corner of the picture, measured from the paper's */
 async function onPaper(page: Page): Promise<number[]> {
@@ -232,6 +233,33 @@ async function settled(page: Page): Promise<number[]> {
     )
     .toBeGreaterThanOrEqual(3)
   return JSON.parse(last) as number[]
+}
+
+/** presses the words of a line where they are drawn: the picture must not lie over any of them */
+async function pressWords(page: Page, text: string): Promise<void> {
+  const line = page.locator('.doc-page[contenteditable="true"] p', { hasText: text })
+  const words = () =>
+    line.evaluate((p) => {
+      const range = document.createRange()
+      range.selectNodeContents(p)
+      const rects = [...range.getClientRects()]
+      const covered = rects.some((r) =>
+        [0.02, 0.25, 0.5, 0.75, 0.98].some((at) => {
+          const on = document.elementFromPoint(r.left + r.width * at, r.top + r.height / 2)
+          return !on || !p.contains(on)
+        }),
+      )
+      return {
+        covered,
+        x: rects[0].left + rects[0].width / 2,
+        y: rects[0].top + rects[0].height / 2,
+      }
+    })
+  await expect
+    .poll(async () => (await words()).covered, { message: `${text} is covered` })
+    .toBe(false)
+  const { x, y } = await words()
+  await page.mouse.click(x, y)
 }
 
 test('each Position gallery preset shows the picture where the saved file puts it', async () => {
@@ -260,6 +288,7 @@ test('each Position gallery preset shows the picture where the saved file puts i
     const [line] = await rects(page, '.doc-page[contenteditable="true"] p')
     const [paper] = await rects(page, '.doc-page[contenteditable="true"]')
     const textLeft = Math.round(line.left - paper.left)
+    const textTop = Math.round(line.top - paper.top)
     const position = page.locator('.rb-big:not(.rb-group-fold)', { hasText: /^Position$/ })
     const openGallery = async () => {
       await picture.click()
@@ -272,10 +301,11 @@ test('each Position gallery preset shows the picture where the saved file puts i
     for (const { h, v } of PRESETS) {
       // from a picture in the line of text each time, as the first preset finds it
       await openGallery()
-      await page.locator('.layout-menu > button').first().click()
+      await page.locator('.pos-cell.pos-inline').click()
       await openGallery()
       await page.locator(`.pos-cell.ph-${h}.pv-${v}`).click()
-      await page.locator('.doc-page[contenteditable="true"] p', { hasText: 'Line 1' }).click()
+      // the lines make room for the picture, wherever it stands
+      await pressWords(page, 'Line 1')
       const shown = await settled(page)
 
       await saveFromMenu(app)
@@ -294,6 +324,7 @@ test('each Position gallery preset shows the picture where the saved file puts i
       // and that is the place the preset names: across the text area, and down the page for the lower rows
       const across = { left: 0, center: (line.width - W_PX) / 2, right: line.width - W_PX }[h]
       expect(Math.abs(saved[0] - (textLeft + across)), `${h},${v}`).toBeLessThanOrEqual(2)
+      if (v === 'top') expect(Math.abs(saved[1] - textTop), `${h},${v}`).toBeLessThanOrEqual(2)
       if (v === 'center') expect(saved[1] - inLine[1], `${h},${v}`).toBeGreaterThan(100)
       if (v === 'bottom') expect(saved[1] - inLine[1], `${h},${v}`).toBeGreaterThan(400)
     }

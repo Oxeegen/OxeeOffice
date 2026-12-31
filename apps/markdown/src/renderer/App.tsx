@@ -13,6 +13,8 @@ import {
   useAiSidebarEnabled,
   IS_MAC_PLATFORM,
   isCommandKey,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -61,7 +63,9 @@ import {
 import { applyMarkdownTheme } from './user-theme'
 import { pageSizeInches, pageViewWidthPx, type MarkdownPageSize } from '../shared/markdown-page'
 import { ImageHostDialog } from './components/ImageHostDialog'
+import { LinkDialog } from './components/LinkDialog'
 import { RedactMenu } from './components/RedactMenu'
+import { isModalOpen, keepInputInModal, modalHoldsShortcut } from './modal-open'
 import { OutlinePane } from './components/OutlinePane'
 import { SourcePane } from './components/SourcePane'
 import { SlashMenu, type SlashMenuHandle } from './components/SlashMenu'
@@ -168,6 +172,8 @@ export default function App() {
 
   const [dirty, setDirty] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [saveRefused, setSaveRefused] = useState(false)
+  const saveRefusedRef = useRef(false)
   const exportingImagesRef = useRef(false)
   const [imageExportStatus, setImageExportStatus] = useState<{
     key: StringKey
@@ -203,6 +209,24 @@ export default function App() {
   const pendingSourceRef = useRef<string | null>(null)
   const sourceApplyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const syncSourceFromEditorRef = useRef<() => void>(() => {})
+  // the source view folds long lines only when the reader asks for it;
+  // the choice is kept with the paper theme
+  const [sourceWrap, setSourceWrap] = useState(false)
+  const sourceWrapChosenRef = useRef(false)
+  useEffect(() => {
+    window.markdownApi
+      .getSourceWrap?.()
+      .then((saved) => {
+        if (!sourceWrapChosenRef.current) setSourceWrap(saved)
+      })
+      .catch(() => {})
+  }, [])
+  const toggleSourceWrap = (): void => {
+    const next = !sourceWrap
+    sourceWrapChosenRef.current = true
+    setSourceWrap(next)
+    window.markdownApi.setSourceWrap(next).catch(() => {})
+  }
   const [spellcheck, setSpellcheck] = useState(
     () => localStorage.getItem('mdapp.spellcheck') !== '0',
   )
@@ -324,6 +348,7 @@ export default function App() {
   }, [])
 
   const [imageHostOpen, setImageHostOpen] = useState(false)
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false)
 
   const insertImage = useCallback(() => {
     void (async () => {
@@ -427,6 +452,7 @@ export default function App() {
         onCopied: (link) => showToast(translate('blockLinkCopied', { link })),
         onNothing: () => showToast(translate('blockLinkNone'), 'error'),
       },
+      onLink: () => setLinkDialogOpen(true),
     })
   }, [createWikiNoteAndOpen, insertImage, jumpToWikiFragment])
 
@@ -610,10 +636,14 @@ export default function App() {
         return true
       }
       if (!result.ok && result.conflict) setDiskNotice('conflict')
+      saveRefusedRef.current = !result.ok && isWriteRefused(result.error)
+      setSaveRefused(saveRefusedRef.current)
       setSaveState(result.ok ? 'idle' : 'failed')
       return false
     } catch (err) {
       console.error('[markdown] save failed:', err)
+      saveRefusedRef.current = isWriteRefused(err)
+      setSaveRefused(saveRefusedRef.current)
       setSaveState('failed')
       return false
     } finally {
@@ -821,10 +851,14 @@ export default function App() {
           return true
         }
         if (!result.ok && result.conflict) setDiskNotice('conflict')
+        saveRefusedRef.current = !result.ok && isWriteRefused(result.error)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
         console.error('[markdown] save failed:', err)
+        saveRefusedRef.current = isWriteRefused(err)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState('failed')
         return false
       } finally {
@@ -832,6 +866,24 @@ export default function App() {
       }
     },
     [bodyMarkdown, flushSource, doSaveSource],
+  )
+
+  /**
+   * A Save the user asked for: a write the file or its folder refuses goes on
+   * to Save As. Autosave, close and tool saves stay on `doSave` and only report.
+   */
+  const saveByUser = useCallback(
+    async (mode: SaveMode): Promise<boolean> => {
+      saveRefusedRef.current = false
+      const saved = await doSave(mode)
+      if (saved || mode !== 'save' || !saveRefusedRef.current) return saved
+      // the status bar moves on as soon as the copy is written: this stays to say why a dialog opened
+      showToast(SAVE_REFUSED_LABELS[lang], 'error')
+      // a blur autosave may have started behind the failed save
+      while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
+      return doSave('saveAs')
+    },
+    [doSave, lang],
   )
 
   /** another program wrote the file: swap the text in, keep caret and scroll, leave undo history alone */
@@ -979,9 +1031,9 @@ export default function App() {
           if (!result.ok) console.error('[markdown] pdf export failed:', result.error)
           return result.ok && !('canceled' in result)
         }
-        const loadImage = async (src: string) => {
+        const loadImage = async (src: string, displayWidthPx?: number) => {
           const data = decodeImageDataUrl(src) ?? (await window.markdownApi.readImage(src))
-          return data ? toDocxImage(data, DOCX_MAX_IMAGE_PX) : null
+          return data ? toDocxImage(data, DOCX_MAX_IMAGE_PX, undefined, displayWidthPx) : null
         }
         const rasterizeDiagram = async (source: string, language: DiagramLanguage) => {
           const result = await renderDiagram(language, source)
@@ -1083,8 +1135,11 @@ export default function App() {
       const fwin = frame.contentWindow
       if (!fdoc || !fwin) return
       // the export path passes printToPDF margins instead; the dialog needs @page
+      const sheet = pageSizeInches(mdPageSize)
       const pageStyle = fdoc.createElement('style')
-      pageStyle.textContent = '@page { margin: 0.6in; }'
+      pageStyle.textContent = sheet
+        ? `@page { size: ${sheet.width}in ${sheet.height}in; margin: 0.6in; }`
+        : '@page { margin: 0.6in; }'
       fdoc.head.appendChild(pageStyle)
       await Promise.all([...fdoc.images].map((img) => img.decode().catch(() => {})))
       // resolve on afterprint so the frame survives until the dialog closes (cancel included)
@@ -1098,11 +1153,15 @@ export default function App() {
       frame.remove()
       printingRef.current = false
     }
-  }, [sourceMode])
+  }, [sourceMode, mdPageSize])
 
   useEffect(() => {
-    const offExport = window.markdownApi.onExportRequest((format) => void runExport(format))
-    const offPrint = window.markdownApi.onPrintRequest(() => void printDoc())
+    const offExport = window.markdownApi.onExportRequest((format) => {
+      if (!isModalOpen()) void runExport(format)
+    })
+    const offPrint = window.markdownApi.onPrintRequest(() => {
+      if (!isModalOpen()) void printDoc()
+    })
     return () => {
       offExport()
       offPrint()
@@ -1111,19 +1170,20 @@ export default function App() {
 
   const openFind = useCallback((replace: boolean) => {
     if (statusRef.current !== 'ready') return
+    if (isModalOpen()) return
     setShowFind(true)
     setFindFocus((f) => ({ field: replace ? 'replace' : 'find', nonce: f.nonce + 1 }))
   }, [])
 
   useEffect(() => {
-    const offSave = window.markdownApi.onSaveRequest((mode) => {
+    const offSave = window.markdownApi.onSaveRequest((mode, unattended) => {
       void (async () => {
         // same as the close-save path: wait out an in-flight autosave instead of
         // answering false, or an MCP save-and-close during a blur autosave fails
         while (savingRef.current) {
           await new Promise((resolve) => setTimeout(resolve, 50))
         }
-        window.markdownApi.sendSaveRequestAck(await doSave(mode))
+        window.markdownApi.sendSaveRequestAck(await (unattended ? doSave(mode) : saveByUser(mode)))
       })()
     })
     // MCP read of this open document: hand back the same serialization a save
@@ -1215,9 +1275,10 @@ export default function App() {
       // Control chord (⌘H is the system Hide role)
       const macReplace = IS_MAC_PLATFORM && event.ctrlKey && !event.metaKey && key === 'h'
       if (event.altKey || !(isCommandKey(event) || macReplace)) return
+      if (modalHoldsShortcut(event)) return
       if (key === 's') {
         event.preventDefault()
-        void doSave(event.shiftKey ? 'saveAs' : 'save')
+        void saveByUser(event.shiftKey ? 'saveAs' : 'save')
       } else if (key === 'p' && !event.shiftKey) {
         event.preventDefault()
         void printDoc()
@@ -1245,6 +1306,7 @@ export default function App() {
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('beforeinput', keepInputInModal, true)
     return () => {
       offSave()
       offReadText()
@@ -1252,10 +1314,12 @@ export default function App() {
       offDisk()
       offRenamed()
       window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('beforeinput', keepInputInModal, true)
     }
   }, [
     currentFileText,
     doSave,
+    saveByUser,
     printDoc,
     zoomIn,
     zoomOut,
@@ -1431,7 +1495,9 @@ export default function App() {
     saveState === 'saving'
       ? t('saving')
       : saveState === 'failed'
-        ? t('saveFailed')
+        ? saveRefused
+          ? SAVE_REFUSED_LABELS[lang]
+          : t('saveFailed')
         : dirty
           ? t('unsaved')
           : saveState === 'saved'
@@ -1465,7 +1531,7 @@ export default function App() {
         editor={editor}
         disabled={status !== 'ready'}
         dirty={dirty}
-        onSave={() => void doSave('save')}
+        onSave={() => void saveByUser('save')}
         onFind={() => openFind(false)}
         autoSave={autoSave}
         onToggleAutoSave={setAutoSave}
@@ -1607,6 +1673,8 @@ export default function App() {
                   value={sourceText}
                   onChange={onSourceChange}
                   onFocusChange={onSourceFocusChange}
+                  wrap={sourceWrap}
+                  onToggleWrap={toggleSourceWrap}
                 />
               )}
             </>
@@ -1684,6 +1752,19 @@ export default function App() {
           onOpen={(path) => {
             setGraphOpen(false)
             void window.markdownApi.openSourcePath(path)
+          }}
+        />
+      )}
+      {linkDialogOpen && editor && (
+        <LinkDialog
+          onCancel={() => setLinkDialogOpen(false)}
+          onSubmit={(href) => {
+            // asked first: a refused edit would still move the focus to the text
+            const made =
+              editor.can().setLink({ href }) &&
+              uiOp(editor, { op: 'setLink', target: 'selection', href })
+            if (made) setLinkDialogOpen(false)
+            return made
           }}
         />
       )}

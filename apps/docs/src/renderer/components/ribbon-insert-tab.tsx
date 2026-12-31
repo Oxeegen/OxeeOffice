@@ -1,36 +1,42 @@
 import { RibbonGroup } from '@genoffice/ui/ribbon-group'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Editor } from '@tiptap/core'
-import { ShapePreview, WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
-import { scatterXValues, type ChartDisplay, type NewChart } from '@genoffice/docx-engine'
 import {
-  CHART_TYPES,
-  CHART_TYPE_LABELS,
-  SINGLE_SERIES_TYPES,
-  STOCK_MAX_SERIES,
-  STOCK_MIN_SERIES,
-  chartKindOf,
-  type ChartType,
-} from './chart-types'
+  dialogTitle,
+  ShapePreview,
+  SpinField,
+  stepOnGrid,
+  WORDART_PRESETS,
+  wordArtStrokePx,
+} from '@genoffice/ui'
+import { CHART_TYPE_LABELS, type ChartType } from './chart-types'
 import { EquationGallery } from './EquationModal'
 import { COVER_PRESETS, coverPageRange, type CoverPreset } from '../editor/cover-pages'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { isPlanned, type ActionCommandId } from '../../shared/commands'
 import { NONE } from '../commands/menu-commands'
-import { RbCommand, useCommandGreyed, useRibbonCommand, useRunCommand } from './ribbon-command'
+import {
+  RbCommand,
+  RbMenuCommand,
+  useCommandGreyed,
+  useRibbonCommand,
+  useRunCommand,
+} from './ribbon-command'
 import { useModalKeys } from './modal-keys'
 export { LinkInsertModal } from './LinkDialog'
 import { IconCaret } from './icons'
+import { HfDesignGallery } from './hf-design-gallery'
 import { WordIcon, type WordIconName } from './word-icons'
+import { PageNumberMenu, type PageNumberAction } from './ribbon-page-number-menu'
 import { ChartThumb } from './chart-thumbs'
+import { dropCapValueOf, type DropCapPosition } from './DropCapDialog'
 
 /** icon size for the big icon-over-label ribbon buttons (slides ribbon parity) */
 import {
   InsertTabProps,
   DOC_SHAPE_GROUPS,
   insertTableAt,
-  insertTopLevelBlockAtSelection,
   MAX_TABLE_COLS,
   MAX_TABLE_ROWS,
   toggleDropdown,
@@ -52,6 +58,28 @@ const CHART_FAMILIES: Array<{ icon: WordIconName; label: StringKey; types: Chart
     icon: 'chartWaterfall',
     label: 'ribbonChartWaterfall',
     types: ['waterfall', 'funnel', 'stock', 'surface', 'radar'],
+  },
+]
+
+/** The Drop Cap menu, in its order */
+const DROP_CAPS: ReadonlyArray<{
+  position: DropCapPosition
+  icon: WordIconName
+  label: StringKey
+  tip: StringKey
+}> = [
+  { position: 'none', icon: 'dropCapNone', label: 'ribbonNone', tip: 'ribbonDropCapNoneDesc' },
+  {
+    position: 'drop',
+    icon: 'dropCapDropped',
+    label: 'ribbonDropCapDropped',
+    tip: 'ribbonDropCapDroppedDesc',
+  },
+  {
+    position: 'margin',
+    icon: 'dropCapMargin',
+    label: 'ribbonDropCapMargin',
+    tip: 'ribbonDropCapMarginDesc',
   },
 ]
 
@@ -108,221 +136,6 @@ const SYMBOLS = [
   '⑩',
 ]
 
-/** Word's Insert Chart: pick a type + data grid; after inserting, the data table below the chart is still editable in place */
-export function ChartInsertModal({
-  editor,
-  initialType = 'bar',
-  pick = 0,
-  onClose,
-}: {
-  editor: Editor
-  /** the type picked in Insert > Chart */
-  initialType?: ChartType
-  /** counts the menu picks: a pick made while the dialog is open moves it to that type */
-  pick?: number
-  onClose: () => void
-}) {
-  const { t } = useI18n()
-  const [type, setType] = useState<ChartType>(initialType)
-  useEffect(() => setType(initialType), [initialType, pick])
-  const [title, setTitle] = useState(() => t('ribbonChartTitlePh'))
-  const [categories, setCategories] = useState(() =>
-    [1, 2, 3].map((n) => t('ribbonCategoryN', { n })),
-  )
-  const [series, setSeries] = useState(() => [
-    { name: t('ribbonSeriesN', { n: 1 }), values: ['4', '6', '5'] },
-    { name: t('ribbonSeriesN', { n: 2 }), values: ['2', '5', '7'] },
-  ])
-  // the grid starts on the series the type reads (a stock chart's three, the one series of a
-  // funnel), unless it was already edited
-  const [edited, setEdited] = useState(false)
-  const stock = type === 'stock'
-  const seed = stock
-    ? 'stock'
-    : type === 'waterfall'
-      ? 'steps'
-      : SINGLE_SERIES_TYPES.has(type)
-        ? 'one'
-        : 'two'
-  useEffect(() => {
-    if (edited) return
-    const first = { name: t('ribbonSeriesN', { n: 1 }), values: ['4', '6', '5'] }
-    setSeries(
-      seed === 'stock'
-        ? [
-            { name: t('ribbonChartHigh'), values: ['55', '57', '57'] },
-            { name: t('ribbonChartLow'), values: ['11', '12', '13'] },
-            { name: t('ribbonChartClose'), values: ['32', '35', '34'] },
-          ]
-        : seed === 'steps'
-          ? [{ ...first, values: ['100', '-40', '60'] }]
-          : seed === 'one'
-            ? [first]
-            : [first, { name: t('ribbonSeriesN', { n: 2 }), values: ['2', '5', '7'] }],
-    )
-    // the seed follows the type only; `t` is not referentially stable
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed, edited])
-
-  const setCat = (i: number, v: string) =>
-    setCategories((prev) => prev.map((c, j) => (j === i ? v : c)))
-  const setSerName = (i: number, v: string) => {
-    setEdited(true)
-    setSeries((prev) => prev.map((s, j) => (j === i ? { ...s, name: v } : s)))
-  }
-  const setSerVal = (i: number, c: number, v: string) => {
-    setEdited(true)
-    setSeries((prev) =>
-      prev.map((s, j) =>
-        j === i ? { ...s, values: s.values.map((x, k) => (k === c ? v : x)) } : s,
-      ),
-    )
-  }
-  const addCategory = () => {
-    setEdited(true)
-    setCategories((prev) => [...prev, t('ribbonCategoryN', { n: prev.length + 1 })])
-    setSeries((prev) => prev.map((s) => ({ ...s, values: [...s.values, ''] })))
-  }
-  const addSeries = () => {
-    setEdited(true)
-    setSeries((prev) =>
-      // a stock chart's fourth series is the open, and it is read first
-      stock
-        ? [{ name: t('ribbonChartOpen'), values: categories.map(() => '') }, ...prev]
-        : [
-            ...prev,
-            { name: t('ribbonSeriesN', { n: prev.length + 1 }), values: categories.map(() => '') },
-          ],
-    )
-  }
-
-  const insert = () => {
-    const spec: NewChart = {
-      ...chartKindOf(type),
-      title: title.trim() || t('ribbonChartTitlePh'),
-      categories,
-      // a type that draws one series keeps only that one, whatever the grid held before it was picked
-      series: (SINGLE_SERIES_TYPES.has(type) ? series.slice(0, 1) : series).map((s) => ({
-        name: s.name,
-        values: s.values.map((v) => {
-          const n = Number(v.trim().replace(/,/g, ''))
-          return v.trim() !== '' && Number.isFinite(n) ? n : null
-        }),
-      })),
-    }
-    const display: ChartDisplay = {
-      partPath: '',
-      kind: spec.kind,
-      ...(spec.layout ? { layout: spec.layout } : {}),
-      ...(spec.horizontal ? { horizontal: true } : {}),
-      title: spec.title,
-      categories: spec.categories,
-      // a scatter point sits at the x its category names, as the saved chart will read back
-      series:
-        spec.kind === 'scatter'
-          ? spec.series.map((s) => ({ ...s, xValues: scatterXValues(spec.categories) }))
-          : spec.series,
-    }
-    const inserted = insertTopLevelBlockAtSelection(editor, {
-      type: 'docProtected',
-      attrs: {
-        docxIndex: null,
-        blockType: 'chart',
-        label: t('ribbonChart'),
-        genChart: spec,
-        chartDisplay: display,
-      },
-    })
-    if (inserted) onClose()
-  }
-
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal modal-chart">
-        <h2>{t('ribbonChartInsertTitle')}</h2>
-        <div className="modal-row modal-chart-types">
-          {CHART_TYPES.map((value) => (
-            <button
-              key={value}
-              data-chart-type={value}
-              className={type === value ? 'btn-primary' : ''}
-              // command-exempt: picks the type inside the chart dialog
-              onClick={() => setType(value)}
-            >
-              {t(CHART_TYPE_LABELS[value])}
-            </button>
-          ))}
-        </div>
-        <div className="modal-row">
-          <input
-            value={title}
-            placeholder={t('ribbonChartTitlePh')}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
-        <table className="chart-data-grid">
-          <thead>
-            <tr>
-              <th />
-              {categories.map((c, i) => (
-                <th key={i}>
-                  <input value={c} onChange={(e) => setCat(i, e.target.value)} />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {series.map((s, i) => (
-              <tr key={i}>
-                <th>
-                  <input value={s.name} onChange={(e) => setSerName(i, e.target.value)} />
-                </th>
-                {s.values.map((v, c) => (
-                  <td key={c}>
-                    <input
-                      value={v}
-                      inputMode="decimal"
-                      onChange={(e) => setSerVal(i, c, e.target.value)}
-                    />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="modal-row">
-          <button onClick={addCategory}>{t('ribbonChartAddCategory')}</button>
-          {/* command-exempt: adds a series to the dialog's own data grid */}
-          <button
-            onClick={addSeries}
-            // a type that draws one series takes no second one: it would be saved and never shown
-            disabled={
-              type === 'pie' ||
-              SINGLE_SERIES_TYPES.has(type) ||
-              (stock && series.length >= STOCK_MAX_SERIES)
-            }
-          >
-            {t('ribbonChartAddSeries')}
-          </button>
-        </div>
-        <div className="modal-actions">
-          <button
-            className="btn-primary"
-            // command-exempt: confirms the chart dialog; the command opened it
-            onClick={insert}
-            disabled={
-              stock && (series.length < STOCK_MIN_SERIES || series.length > STOCK_MAX_SERIES)
-            }
-          >
-            {t('ribbonInsert')}
-          </button>
-          <button onClick={onClose}>{t('ribbonCancel')}</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 /** Word's Insert Table dialog: explicit row/column counts beyond the hover grid's reach */
 export function TableInsertModal({
   editor,
@@ -346,34 +159,35 @@ export function TableInsertModal({
   }
 
   const countInput = (label: string, value: number, max: number, set: (v: number) => void) => (
-    <label>
-      {label}
-      <input
-        type="number"
-        min={1}
-        max={max}
-        value={value}
-        onChange={(e) => {
-          const v = Math.round(Number(e.target.value))
-          set(Number.isFinite(v) ? Math.min(max, Math.max(1, v)) : 1)
-        }}
-        onKeyDown={(e) => e.key === 'Enter' && insert()}
-      />
+    <label className="dlg-field">
+      <span className="dlg-label">{label}</span>
+      <SpinField onStep={(d) => set(stepOnGrid(value, d, { step: 1, min: 1, max }))}>
+        <input
+          type="number"
+          min={1}
+          max={max}
+          value={value}
+          onChange={(e) => {
+            const v = Math.round(Number(e.target.value))
+            set(Number.isFinite(v) ? Math.min(max, Math.max(1, v)) : 1)
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && insert()}
+        />
+      </SpinField>
     </label>
   )
 
   return (
-    <div
-      className="modal-backdrop"
-      ref={modalKeys.ref}
-      onKeyDown={modalKeys.onKeyDown}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="modal">
-        <h2>{t('ribbonTableInsertDialog')}</h2>
-        <div className="font-dialog-row">
-          {countInput(t('ribbonTableColsLabel'), cols, MAX_TABLE_COLS, setCols)}
-          {countInput(t('ribbonTableRowsLabel'), rows, MAX_TABLE_ROWS, setRows)}
+    <div className="modal-backdrop" ref={modalKeys.ref} onKeyDown={modalKeys.onKeyDown}>
+      <div className="modal dlg ins ins-one table-insert-dialog">
+        <h2>{dialogTitle(t('ribbonTableInsertDialog'))}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="font-dialog-row dlg-grid">
+              {countInput(t('ribbonTableColsLabel'), cols, MAX_TABLE_COLS, setCols)}
+              {countInput(t('ribbonTableRowsLabel'), rows, MAX_TABLE_ROWS, setRows)}
+            </div>
+          </div>
         </div>
         <div className="modal-actions">
           <button className="btn-ghost" onClick={onClose}>
@@ -444,6 +258,12 @@ export function InsertTab({
   const pick = (id: ActionCommandId, payload?: string) => {
     runCommand(id, payload)
     setDropdown(() => null)
+  }
+  const pickPageNumber = (action: PageNumberAction) => {
+    if (action.type === 'pageNumber') pick('page-number', `${action.kind},${action.align}`)
+    else if (action.type === 'pageNumberHere') pick('insert-field', 'PAGE')
+    else if (action.type === 'pageNumberFormat') pick('page-number-format')
+    else if (action.type === 'removePageNumbers') pick('page-number-remove')
   }
 
   return (
@@ -544,6 +364,7 @@ export function InsertTab({
                     runCommand('insert-table')
                   }}
                 >
+                  <WordIcon name="table" size={16} />
                   {t('ribbonTableInsertDialog')}
                 </button>
                 <button
@@ -554,6 +375,7 @@ export function InsertTab({
                     convertText.run()
                   }}
                 >
+                  <WordIcon name="textToTable" />
                   {t('ribbonConvertTextToTableTitle')}…
                 </button>
               </div>
@@ -610,7 +432,7 @@ export function InsertTab({
             <WordIcon name="iconSet" />
           </RbCommand>
           {/* Word: Chart opens a menu of chart families; each family's own
-              types fly out beside it, and a pick opens the data dialog on it */}
+              types fly out beside it, and a pick puts that chart on the page */}
           <div className="rb-split-wrap">
             <button
               className="rb-big"
@@ -720,11 +542,17 @@ export function InsertTab({
               <span>{t('ribbonHeader')}</span>
             </button>
             {dropdown === 'header' && (
-              <div data-rb-panel="" className="layout-menu">
+              <div data-rb-panel="" className="layout-menu rb-icon-menu">
+                <HfDesignGallery
+                  kind="header"
+                  onPick={(id) => pick('header-footer-design', `header,${id}`)}
+                />
                 <button onClick={() => pick('edit-header-footer', 'header')}>
+                  <WordIcon name="headerEdit" />
                   {t('ribbonHfEditHeader')}
                 </button>
                 <button onClick={() => pick('remove-header-footer', 'header')}>
+                  <WordIcon name="headerRemove" />
                   {t('ribbonHfRemoveHeader')}
                 </button>
               </div>
@@ -744,11 +572,17 @@ export function InsertTab({
               <span>{t('ribbonFooter')}</span>
             </button>
             {dropdown === 'footer' && (
-              <div data-rb-panel="" className="layout-menu">
+              <div data-rb-panel="" className="layout-menu rb-icon-menu">
+                <HfDesignGallery
+                  kind="footer"
+                  onPick={(id) => pick('header-footer-design', `footer,${id}`)}
+                />
                 <button onClick={() => pick('edit-header-footer', 'footer')}>
+                  <WordIcon name="footerEdit" />
                   {t('ribbonHfEditFooter')}
                 </button>
                 <button onClick={() => pick('remove-header-footer', 'footer')}>
+                  <WordIcon name="footerRemove" />
                   {t('ribbonHfRemoveFooter')}
                 </button>
               </div>
@@ -767,26 +601,7 @@ export function InsertTab({
               </span>
               <span>{t('ribbonPageNumber')}</span>
             </button>
-            {dropdown === 'pagenum' && (
-              <div data-rb-panel="" className="layout-menu">
-                {(
-                  [
-                    [t('ribbonPnTopLeft'), 'header', 'left'],
-                    [t('ribbonPnTopCenter'), 'header', 'center'],
-                    [t('ribbonPnTopRight'), 'header', 'right'],
-                    [t('ribbonPnBottomLeft'), 'footer', 'left'],
-                    [t('ribbonPnBottomCenter'), 'footer', 'center'],
-                    [t('ribbonPnBottomRight'), 'footer', 'right'],
-                  ] as Array<[string, 'header' | 'footer', 'left' | 'center' | 'right']>
-                ).map(([label, kind, align]) => (
-                  <button key={label} onClick={() => pick('page-number', `${kind},${align}`)}>
-                    {label}
-                  </button>
-                ))}
-                <button onClick={() => pick('page-number-format')}>{t('ribbonPnFormat')}</button>
-                <button onClick={() => pick('page-number-remove')}>{t('ribbonPnRemove')}</button>
-              </div>
-            )}
+            {dropdown === 'pagenum' && <PageNumberMenu pick={pickPageNumber} />}
           </div>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupHeaderFooter')}</div>
@@ -811,14 +626,17 @@ export function InsertTab({
               <span>{t('ribbonTextBox')}</span>
             </button>
             {dropdown === 'textBox' && (
-              <div data-rb-panel="" className="layout-menu rb-textbox-menu">
+              <div data-rb-panel="" className="layout-menu rb-icon-menu rb-textbox-menu">
                 <button onClick={() => pick('insert-text-box', 'draw')}>
+                  <WordIcon name="textBoxDraw" />
                   {t('ribbonTextBoxDraw')}
                 </button>
                 <button onClick={() => pick('insert-vertical-text-box')}>
+                  <WordIcon name="textBoxVertical" />
                   {t('ribbonTextBoxDrawVertical')}
                 </button>
                 <button onClick={() => pick('insert-text-box', 'simple')}>
+                  <WordIcon name="textBoxSimple" />
                   {t('ribbonTextBoxSimple')}
                 </button>
               </div>
@@ -874,32 +692,28 @@ export function InsertTab({
               <span>{t('ribbonDropCap')}</span>
             </button>
             {dropdown === 'dropCap' && (
-              <div data-rb-panel="" className="dropcap-menu">
-                {(
-                  [
-                    { val: null, label: t('ribbonNone'), desc: t('ribbonDropCapNoneDesc') },
-                    {
-                      val: 'drop',
-                      label: t('ribbonDropCapDropped'),
-                      desc: t('ribbonDropCapDroppedDesc'),
-                    },
-                    {
-                      val: 'margin',
-                      label: t('ribbonDropCapMargin'),
-                      desc: t('ribbonDropCapMarginDesc'),
-                    },
-                  ] as const
-                ).map((opt) => (
+              <div data-rb-panel="" className="layout-menu rb-icon-menu dropcap-menu">
+                {DROP_CAPS.map(({ position, icon, label, tip }) => (
                   <button
-                    key={opt.label}
-                    className="dropcap-option"
-                    data-tip={opt.desc}
-                    onClick={() => pick('drop-cap', opt.val ?? NONE)}
+                    key={position}
+                    className={
+                      dropCapValueOf(editor.getAttributes('docParagraph').dropCap).position ===
+                      position
+                        ? 'active'
+                        : ''
+                    }
+                    data-tip={t(tip)}
+                    onClick={() => pick('drop-cap', position === 'none' ? NONE : position)}
                   >
-                    <span className="dropcap-preview">{opt.val ? 'A' : '—'}</span>
-                    <span>{opt.label}</span>
+                    <WordIcon name={icon} />
+                    {t(label)}
                   </button>
                 ))}
+                <div className="rb-menu-sep" />
+                <RbMenuCommand cmd="format-drop-cap" onRun={() => setDropdown(() => null)}>
+                  <WordIcon name="dropCap" size={16} />
+                  {t('ribbonDropCapOptions')}
+                </RbMenuCommand>
               </div>
             )}
           </div>
@@ -948,13 +762,15 @@ export function InsertTab({
                 <IconCaret />
               </button>
               {dropdown === 'object' && (
-                <div data-rb-panel="" className="layout-menu">
+                <div data-rb-panel="" className="layout-menu rb-icon-menu">
                   {!isPlanned('insert-object') && (
                     <button onClick={() => pick('insert-object' as ActionCommandId)}>
+                      <WordIcon name="object" />
                       {t('ribbonObject')}…
                     </button>
                   )}
                   <button disabled={textFromFile.disabled} onClick={() => pick('insert-file')}>
+                    <WordIcon name="textFromFile" />
                     {t('ribbonTextFromFile')}…
                   </button>
                 </div>
@@ -1013,6 +829,9 @@ export function InsertTab({
                     {s}
                   </button>
                 ))}
+                <button className="symbol-more" onClick={() => pick('insert-advanced-symbol')}>
+                  {t('ribbonMoreSymbols')}
+                </button>
               </div>
             )}
           </div>

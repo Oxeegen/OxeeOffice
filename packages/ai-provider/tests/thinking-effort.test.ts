@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { sanitizeAiSettings } from '../src/ai-settings-guard'
 import { chatForProvider } from '../src/chat'
+import { streamForProvider } from '../src/stream'
 import {
   anthropicThinkingFields,
   geminiThinkingLevelFor,
@@ -10,7 +11,7 @@ import {
   thinkingShapeFor,
   toggleThinkingBodyFor,
 } from '../src/thinking-effort'
-import { jsonResponse } from './test-utils'
+import { jsonResponse, okResponse, sseStream } from './test-utils'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -88,10 +89,17 @@ describe('thinkingShapeFor', () => {
     expect(thinkingShapeFor('claude-sonnet-4-6').kind).toBe('anthropic-adaptive')
   })
 
-  it('gemini 3/4: low, medium and high', () => {
+  it('gemini: 3.x/Carbon list three levels, Neon/Hydrogen add xhigh, Helium adds minimal', () => {
     expect(thinkingShapeFor('gemini-4-argon')).toEqual({
       kind: 'gemini-level',
       levels: ['low', 'medium', 'high'],
+    })
+    expect(thinkingShapeFor('gemini-4-carbon').levels).toEqual(['low', 'medium', 'high'])
+    expect(thinkingShapeFor('gemini-4-neon').levels).toEqual(['low', 'medium', 'high', 'xhigh'])
+    expect(thinkingShapeFor('gemini-4-hydrogen').levels).toEqual(['low', 'medium', 'high', 'xhigh'])
+    expect(thinkingShapeFor('gemini-helium')).toEqual({
+      kind: 'gemini-level',
+      levels: ['minimal', 'low', 'medium', 'high', 'xhigh'],
     })
     expect(thinkingShapeFor('gemini-3.8-flash').levels).toEqual(['low', 'medium', 'high'])
   })
@@ -220,6 +228,15 @@ describe('resolveThinkingEffort', () => {
     ).toBeUndefined()
     expect(
       resolveThinkingEffort({ model: 'gemini-4-argon', thinking: { 'gemini-4-argon': 'max' } }),
+    ).toBeUndefined()
+    expect(
+      resolveThinkingEffort({ model: 'gemini-helium', thinking: { 'gemini-helium': 'minimal' } }),
+    ).toBe('minimal')
+    expect(
+      resolveThinkingEffort({ model: 'gemini-4-neon', thinking: { 'gemini-4-neon': 'xhigh' } }),
+    ).toBe('xhigh')
+    expect(
+      resolveThinkingEffort({ model: 'gemini-4-carbon', thinking: { 'gemini-4-carbon': 'xhigh' } }),
     ).toBeUndefined()
     // none is not on any adaptive Claude ladder
     expect(
@@ -482,6 +499,107 @@ describe('request wiring', () => {
     const toggleBody = lastBody(fetchMock)
     expect(toggleBody.enable_thinking).toBe(true)
     expect(toggleBody.thinking_budget).toBe(8192)
+  })
+
+  it('resolves thinking effort against the configured model id when an alias rewrites the wire model', async () => {
+    const noopCallbacks = {
+      onDelta: () => {},
+      onToolCall: () => {},
+      signal: new AbortController().signal,
+    }
+
+    // built-in DeepSeek alias (deep-seek-v4.1-flash -> deepseek-flash)
+    const deepseekChatMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
+    vi.stubGlobal('fetch', deepseekChatMock)
+    await chatForProvider(
+      'deepseek',
+      {
+        apiKey: 'k',
+        model: 'deep-seek-v4.1-flash',
+        thinking: { 'deep-seek-v4.1-flash': 'low' },
+      },
+      'sys',
+      'hi',
+    )
+    expect(lastBody(deepseekChatMock).model).toBe('deepseek-flash')
+    expect(lastBody(deepseekChatMock).reasoning_effort).toBe('low')
+
+    const deepseekStreamMock = vi
+      .fn()
+      .mockResolvedValue(
+        okResponse(
+          sseStream([
+            'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}',
+            'data: [DONE]',
+          ]),
+        ),
+      )
+    vi.stubGlobal('fetch', deepseekStreamMock)
+    await streamForProvider(
+      'deepseek',
+      {
+        apiKey: 'k',
+        model: 'deep-seek-v4.1-flash',
+        thinking: { 'deep-seek-v4.1-flash': 'low' },
+      },
+      'sys',
+      [{ role: 'user', text: 'hi' }],
+      [],
+      1024,
+      noopCallbacks,
+    )
+    expect(lastBody(deepseekStreamMock).model).toBe('deepseek-flash')
+    expect(lastBody(deepseekStreamMock).reasoning_effort).toBe('low')
+
+    // custom endpoint modelProfiles[].alias rewriting to a gateway-specific name
+    const customConfig = {
+      apiKey: 'k',
+      baseUrl: 'https://gw.example.com/v1',
+      model: 'claude-opus-5-5',
+      profile: {
+        api: 'anthropic' as const,
+        modelProfiles: [{ id: 'claude-opus-5-5', alias: 'corp-opus' }],
+      },
+      thinking: { 'claude-opus-5-5': 'high' as const },
+    }
+
+    const customChatMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
+    vi.stubGlobal('fetch', customChatMock)
+    await chatForProvider('custom', customConfig, 'sys', 'hi')
+    const customChatBody = lastBody(customChatMock)
+    expect(customChatBody.model).toBe('corp-opus')
+    expect(customChatBody.thinking).toEqual({ type: 'adaptive' })
+    expect(customChatBody.output_config).toEqual({ effort: 'high' })
+
+    const customStreamMock = vi
+      .fn()
+      .mockResolvedValue(
+        okResponse(
+          sseStream([
+            'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"ok"}}',
+            'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
+            'data: {"type":"message_stop"}',
+          ]),
+        ),
+      )
+    vi.stubGlobal('fetch', customStreamMock)
+    await streamForProvider(
+      'custom',
+      customConfig,
+      'sys',
+      [{ role: 'user', text: 'hi' }],
+      [],
+      1024,
+      noopCallbacks,
+    )
+    const customStreamBody = lastBody(customStreamMock)
+    expect(customStreamBody.model).toBe('corp-opus')
+    expect(customStreamBody.thinking).toEqual({ type: 'adaptive' })
+    expect(customStreamBody.output_config).toEqual({ effort: 'high' })
   })
 })
 

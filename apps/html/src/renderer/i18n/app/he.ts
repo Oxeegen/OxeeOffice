@@ -161,8 +161,9 @@ export const he = {
   imageRemoveBg: 'הסרת רקע',
   imageResetSize: 'איפוס גודל',
   imageCutoutTolerance: 'סבילות',
-  imageCutoutHint:
-    'צבעי הרקע נדגמים משולי התמונה; סבילות גבוהה יותר מסירה יותר צבעים דומים. כ-{pct}% מהפיקסלים הוסרו בתצוגה מקדימה זו.',
+  imageCutoutHint: 'צבעי הרקע נדגמים משולי התמונה; סבילות גבוהה יותר מסירה יותר צבעים דומים.',
+  imageCutoutRemoved: ' כ-{pct}% מהפיקסלים הוסרו בתצוגה מקדימה זו.',
+  imageCutoutAlmostAll: 'כמעט כל התמונה תוסר; אפשר להקטין את הסבילות.',
   imageCropHint:
     'גרור את הידיות או הזז את המסגרת כדי לבחור את האזור שיישמר; Enter להחלה, Esc לביטול',
   imageApply: 'החל',
@@ -178,4 +179,15 @@ export const he = {
   presentNewTab: 'כרטיסייה חדשה',
   base64Badge: '[נתוני Base64 · {size}]',
   base64Tooltip: 'נתוני Base64 (כ-{size})',
+  startTitle: 'התחלה עצמאית',
+  startBlank: 'עמוד ריק',
+  startBlankHint: 'בנייה מאפס',
+  startPasteHtml: 'הדבקת HTML',
+  startPasteHtmlHint: 'הפיכת קוד שהועתק לעמוד',
+  startOpenFile: 'פתיחת קובץ',
+  startOpenFileHint: 'המשך עבודה על קובץ קיים',
+  startPasteEmpty: 'העתיקו תחילה קוד HTML ואז בחרו בהדבקת HTML',
+  canvasAwaitAnswer: 'הבינה המלאכותית ממתינה לתשובות שלך',
+  canvasAwaitConfirm: 'התוכנית ממתינה לאישור שלך',
+  canvasWriting: 'יוצר את הדף',
 } satisfies Record<keyof typeof zh, string>

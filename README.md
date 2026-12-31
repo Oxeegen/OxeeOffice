@@ -68,9 +68,13 @@ writes the Office format, never the source format.
   OpenAI-compatible inference. You can also bring your own key for Claude,
   OpenAI, Gemini, DeepSeek, Mistral, OpenRouter and many others, or any
   OpenAI-compatible endpoint, local servers included.
-- **Talk to it.** Experimental voice control: say "make a three-slide deck from this"
+- **Talk to it.** Voice control: say "make a three-slide deck from this"
   or "undo that" and OxeeOffice edits the open file, with speech running on Oxeegen's
   own models. Off by default — see [Voice control](#12--voice-control--say-it-and-the-file-changes).
+- **Decks that present themselves.** Slides writes a script for each slide, has it
+  voiced, and exports a video with subtitles and a pointer on what is being said, or
+  recomposes the deck into a short film. See
+  [Narrated video and short film](#narrated-video-and-short-film).
 - **Scriptable and agent-ready.** The app ships a command line and a skill for
   Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and Windsurf,
   so a coding agent can create, convert, read and edit real Office files on your
@@ -133,6 +137,24 @@ agent.
 **Slide Show → Record** narrates the deck slide by slide, with pause and resume.
 The narration and the auto-advance timings it measures are saved into the
 `.pptx`, and PowerPoint plays them back the same way.
+
+#### Narrated video and short film
+
+The **Video** tab turns a deck into a video without anyone recording it.
+
+- **Create Narrated Video** writes what a presenter would say on each slide, from the
+  speaker notes where there are some, and voices it sentence by sentence. Each part of
+  the slide appears or is pointed at when its sentence comes. Change a sentence, or have
+  the AI rewrite a slide, and only the sentences that changed are voiced again.
+- **Generate short film** recomposes the whole deck into 20 to 40 seconds of motion with
+  a voice and a soundtrack, vertical or horizontal. Its lines stay editable.
+- **Export Video** saves the result, with subtitles if you want them. The script and the
+  narration are saved in the `.pptx`.
+
+The script is written by the model in the picker and voiced by Oxeegen's own speech model
+with the key you already set, in English, French, Spanish, Italian, Portuguese or Hindi.
+From a terminal or an agent, `genoffice slides narrate deck.pptx` voices a deck the
+same way.
 
 ### 4 · PDF — edit PDF text in place, convert PDF to Word on-device
 
@@ -319,9 +341,8 @@ Windows and macOS it can also open, read and operate other applications.
 - *"Open a whiteboard and draw our order approval flow."*
 - *"Undo that."*
 
-**Experimental, and off by default.** Turn it on under **Settings › General ›
-Experimental › Voice control**; a microphone button appears on the tab bar, and
-Ctrl+Shift+Space (⌘+Shift+Space on a Mac) brings the window forward from anywhere. Speak,
+**Off by default.** Turn it on under **Settings › Voice**; a microphone button appears on
+the tab bar, and Ctrl+Shift+Space (⌘+Shift+Space on a Mac) brings the window forward from anywhere. Speak,
 or type the same command into the window. Speech is recognized and replies are voiced by
 Oxeegen's own speech models with the key you already set under AI Model, and commands run
 on the model in the picker; each of the three can point at another OpenAI-compatible
@@ -331,7 +352,7 @@ Italian, Portuguese and Hindi; the computer's own voice reads the other language
 Anything that sends, deletes, pays or overwrites a file waits for your yes, spoken or
 clicked on the card that asks, and Esc or "stop" ends a command. What leaves the machine
 is listed in
-[PRIVACY.md](PRIVACY.md#voice-control-experimental-off-by-default).
+[PRIVACY.md](PRIVACY.md#voice-control-off-by-default).
 
 ## Why OxeeOffice
 
@@ -402,6 +423,10 @@ nothing else leaves the machine.
 **Parallel** works without an account: its free Search MCP (rate-limited) is the
 fallback web search when no Brave or other search key is configured, ahead of the
 DuckDuckGo scrape. Keenable is keyless too, but only when you pick it.
+
+**Gen Search (local)** points web search at a Gen Search index you host, on your own
+network for example. While it is selected, web search asks only that index: no query goes
+to an internet search service, and image search returns nothing.
 
 The whole suite ships light, dark and system themes. Themes only change what is
 on screen: exports, prints and saved files always keep the document's own

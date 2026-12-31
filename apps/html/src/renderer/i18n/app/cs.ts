@@ -152,7 +152,9 @@ export const cs = {
   imageResetSize: 'Obnovit velikost',
   imageCutoutTolerance: 'Tolerance',
   imageCutoutHint:
-    'Barvy pozadí se odebírají z okrajů obrázku; vyšší tolerance odstraní více podobných barev. V tomto náhledu je odstraněno přibližně {pct} % pixelů.',
+    'Barvy pozadí se odebírají z okrajů obrázku; vyšší tolerance odstraní více podobných barev.',
+  imageCutoutRemoved: ' V tomto náhledu je odstraněno přibližně {pct} % pixelů.',
+  imageCutoutAlmostAll: 'Odstranil by se téměř celý obrázek; snižte toleranci.',
   imageCropHint:
     'Tažením úchytů nebo posunutím rámečku zvolte oblast, která zůstane; Enter použije, Esc zruší',
   imageApply: 'Použít',
@@ -179,4 +181,15 @@ export const cs = {
   findTip: 'Najít a nahradit (⌘F)',
   base64Badge: '[Base64 data · {size}]',
   base64Tooltip: 'Data Base64 (cca {size})',
+  startTitle: 'Začněte sami',
+  startBlank: 'Prázdná stránka',
+  startBlankHint: 'Vytvořte ji od nuly',
+  startPasteHtml: 'Vložit HTML',
+  startPasteHtmlHint: 'Proměňte zkopírovaný kód ve stránku',
+  startOpenFile: 'Otevřít soubor',
+  startOpenFileHint: 'Pokračujte v existujícím souboru',
+  startPasteEmpty: 'Nejdřív zkopírujte kód HTML a pak zvolte Vložit HTML',
+  canvasAwaitAnswer: 'AI čeká na vaše odpovědi',
+  canvasAwaitConfirm: 'Plán čeká na vaše potvrzení',
+  canvasWriting: 'Vytváření stránky',
 } satisfies Record<keyof typeof zh, string>

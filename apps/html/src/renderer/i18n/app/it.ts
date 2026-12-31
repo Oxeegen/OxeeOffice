@@ -168,7 +168,9 @@ export const it = {
   imageResetSize: 'Reimposta dimensioni',
   imageCutoutTolerance: 'Tolleranza',
   imageCutoutHint:
-    "I colori di sfondo vengono campionati dai bordi dell'immagine; una tolleranza più alta rimuove più colori simili. Circa il {pct}% dei pixel rimossi in questa anteprima.",
+    "I colori di sfondo vengono campionati dai bordi dell'immagine; una tolleranza più alta rimuove più colori simili.",
+  imageCutoutRemoved: ' Circa il {pct}% dei pixel rimossi in questa anteprima.',
+  imageCutoutAlmostAll: "Verrebbe rimossa quasi tutta l'immagine; riduci la tolleranza.",
   imageCropHint:
     "Trascina le maniglie o sposta il riquadro per scegliere l'area da mantenere; Invio per applicare, Esc per annullare",
   imageApply: 'Applica',
@@ -184,4 +186,15 @@ export const it = {
   presentNewTab: 'Nuova scheda',
   base64Badge: '[dati Base64 · {size}]',
   base64Tooltip: 'Dati Base64 (circa {size})',
+  startTitle: 'Inizia da solo',
+  startBlank: 'Pagina vuota',
+  startBlankHint: 'Creala da zero',
+  startPasteHtml: 'Incolla HTML',
+  startPasteHtmlHint: 'Trasforma il codice copiato in una pagina',
+  startOpenFile: 'Apri un file',
+  startOpenFileHint: 'Continua da un file esistente',
+  startPasteEmpty: 'Copia prima del codice HTML, poi scegli Incolla HTML',
+  canvasAwaitAnswer: 'L’IA attende le tue risposte',
+  canvasAwaitConfirm: 'Il piano attende la tua conferma',
+  canvasWriting: 'Creazione della pagina',
 } satisfies Record<keyof typeof zh, string>

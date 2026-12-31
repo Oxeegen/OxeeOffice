@@ -32,6 +32,7 @@ export function AiComposer({
   stopIcon,
   textareaRef,
   onChange,
+  waiting = false,
   onSend,
   onQueue,
   queuePlaceholder,
@@ -64,6 +65,8 @@ export function AiComposer({
   /** pass a ref to focus the textarea from outside */
   readonly textareaRef?: React.RefObject<HTMLTextAreaElement | null> | undefined
   readonly onChange: (next: string) => void
+  /** something in the message is not ready: it stays in the box, neither sent nor queued */
+  readonly waiting?: boolean | undefined
   readonly onSend: () => void
   /** while busy, Enter queues the draft instead of sending (MiniMax-style queue) */
   readonly onQueue?: (() => void) | undefined
@@ -77,7 +80,7 @@ export function AiComposer({
 }): React.JSX.Element {
   const innerRef = useRef<HTMLTextAreaElement | null>(null)
   const ref = textareaRef ?? innerRef
-  const canSend = value.trim().length > 0 && !busy
+  const canSend = value.trim().length > 0 && !busy && !waiting
   const ime = useImeEnterGuard()
   const { spellcheck } = useAiPanelPrefs()
 
@@ -114,7 +117,7 @@ export function AiComposer({
             e.preventDefault()
             if (ime.isImeConfirm(e.nativeEvent)) return
             if (canSend) onSend()
-            else if (busy && onQueue) onQueue()
+            else if (busy && !waiting && onQueue) onQueue()
           } else if (e.key === 'Escape' && busy) {
             e.preventDefault()
             onStop()

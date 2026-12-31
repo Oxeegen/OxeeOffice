@@ -167,7 +167,9 @@ export const nl = {
   imageResetSize: 'Grootte opnieuw instellen',
   imageCutoutTolerance: 'Tolerantie',
   imageCutoutHint:
-    'Achtergrondkleuren worden bemonsterd langs de randen van de afbeelding; een hogere tolerantie verwijdert meer vergelijkbare kleuren. Ongeveer {pct}% van de pixels verwijderd in deze voorbeeldweergave.',
+    'Achtergrondkleuren worden bemonsterd langs de randen van de afbeelding; een hogere tolerantie verwijdert meer vergelijkbare kleuren.',
+  imageCutoutRemoved: ' Ongeveer {pct}% van de pixels verwijderd in deze voorbeeldweergave.',
+  imageCutoutAlmostAll: 'Bijna de hele afbeelding wordt verwijderd; verlaag de tolerantie.',
   imageCropHint:
     'Sleep de grepen of verplaats het kader om het te behouden gebied te kiezen; Enter om toe te passen, Esc om te annuleren',
   imageApply: 'Toepassen',
@@ -183,4 +185,15 @@ export const nl = {
   presentNewTab: 'Nieuw tabblad',
   base64Badge: '[Base64-gegevens · {size}]',
   base64Tooltip: 'Base64-gegevens (ca. {size})',
+  startTitle: 'Zelf beginnen',
+  startBlank: 'Lege pagina',
+  startBlankHint: 'Bouw hem vanaf nul op',
+  startPasteHtml: 'HTML plakken',
+  startPasteHtmlHint: 'Maak een pagina van gekopieerde code',
+  startOpenFile: 'Bestand openen',
+  startOpenFileHint: 'Ga verder met een bestaand bestand',
+  startPasteEmpty: 'Kopieer eerst HTML-code en kies dan HTML plakken',
+  canvasAwaitAnswer: 'De AI wacht op je antwoorden',
+  canvasAwaitConfirm: 'Het plan wacht op je bevestiging',
+  canvasWriting: 'Pagina wordt gemaakt',
 } satisfies Record<keyof typeof zh, string>

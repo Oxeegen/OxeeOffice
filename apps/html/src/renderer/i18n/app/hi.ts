@@ -165,7 +165,9 @@ export const hi = {
   imageResetSize: 'आकार रीसेट करें',
   imageCutoutTolerance: 'सहनशीलता',
   imageCutoutHint:
-    'पृष्ठभूमि के रंग छवि के किनारों से लिए जाते हैं; सहनशीलता जितनी अधिक होगी, उतने ही अधिक मिलते-जुलते रंग हटाए जाएँगे। इस पूर्वावलोकन में लगभग {pct}% पिक्सेल हटाए गए हैं।',
+    'पृष्ठभूमि के रंग छवि के किनारों से लिए जाते हैं; सहनशीलता जितनी अधिक होगी, उतने ही अधिक मिलते-जुलते रंग हटाए जाएँगे।',
+  imageCutoutRemoved: ' इस पूर्वावलोकन में लगभग {pct}% पिक्सेल हटाए गए हैं।',
+  imageCutoutAlmostAll: 'लगभग पूरी छवि हट जाएगी; सहनशीलता कम करें।',
   imageCropHint:
     'रखे जाने वाले क्षेत्र को चुनने के लिए हैंडल खींचें या बॉक्स को हिलाएँ; लागू करने के लिए Enter, रद्द करने के लिए Esc',
   imageApply: 'लागू करें',
@@ -181,4 +183,15 @@ export const hi = {
   presentNewTab: 'नया टैब',
   base64Badge: '[Base64 डेटा · {size}]',
   base64Tooltip: 'Base64 डेटा (लगभग {size})',
+  startTitle: 'खुद शुरू करें',
+  startBlank: 'खाली पेज',
+  startBlankHint: 'शुरुआत से बनाएं',
+  startPasteHtml: 'HTML पेस्ट करें',
+  startPasteHtmlHint: 'कॉपी किए गए कोड को पेज में बदलें',
+  startOpenFile: 'फ़ाइल खोलें',
+  startOpenFileHint: 'मौजूदा फ़ाइल पर काम जारी रखें',
+  startPasteEmpty: 'पहले HTML कोड कॉपी करें, फिर HTML पेस्ट करें चुनें',
+  canvasAwaitAnswer: 'AI आपके उत्तरों की प्रतीक्षा कर रहा है',
+  canvasAwaitConfirm: 'योजना आपकी पुष्टि की प्रतीक्षा में है',
+  canvasWriting: 'पेज बनाया जा रहा है',
 } satisfies Record<keyof typeof zh, string>

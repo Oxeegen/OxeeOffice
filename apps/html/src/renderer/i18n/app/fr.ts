@@ -166,7 +166,9 @@ export const fr = {
   imageResetSize: 'Rétablir la taille',
   imageCutoutTolerance: 'Tolérance',
   imageCutoutHint:
-    "La couleur d'arrière-plan est échantillonnée automatiquement sur les bords de l'image ; plus la tolérance est élevée, plus les couleurs proches sont supprimées. Environ {pct} % des pixels ont été supprimés dans cet aperçu.",
+    "La couleur d'arrière-plan est échantillonnée automatiquement sur les bords de l'image ; plus la tolérance est élevée, plus les couleurs proches sont supprimées.",
+  imageCutoutRemoved: ' Environ {pct} % des pixels ont été supprimés dans cet aperçu.',
+  imageCutoutAlmostAll: "Presque toute l'image serait supprimée ; réduisez la tolérance.",
   imageCropHint:
     'Faites glisser les poignées ou déplacez le cadre pour choisir la zone à conserver ; Entrée pour appliquer, Échap pour annuler',
   imageApply: 'Appliquer',
@@ -182,4 +184,15 @@ export const fr = {
   presentNewTab: 'Nouvel onglet',
   base64Badge: '[données Base64 · {size}]',
   base64Tooltip: 'Données Base64 (env. {size})',
+  startTitle: 'Commencer par vous-même',
+  startBlank: 'Page vierge',
+  startBlankHint: 'Créez-la de zéro',
+  startPasteHtml: 'Coller du HTML',
+  startPasteHtmlHint: 'Transformez le code copié en page',
+  startOpenFile: 'Ouvrir un fichier',
+  startOpenFileHint: 'Reprenez un fichier existant',
+  startPasteEmpty: 'Copiez d’abord du code HTML, puis choisissez Coller du HTML',
+  canvasAwaitAnswer: 'L’IA attend vos réponses',
+  canvasAwaitConfirm: 'Le plan attend votre confirmation',
+  canvasWriting: 'Création de la page',
 } satisfies Record<keyof typeof zh, string>

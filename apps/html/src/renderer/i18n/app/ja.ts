@@ -165,7 +165,9 @@ export const ja = {
   imageResetSize: 'サイズのリセット',
   imageCutoutTolerance: '許容値',
   imageCutoutHint:
-    '画像の縁から背景色を自動サンプリング。許容値が大きいほど、近い色が多く削除されます。現在のプレビューでは約 {pct}% のピクセルを削除済み。',
+    '画像の縁から背景色を自動サンプリング。許容値が大きいほど、近い色が多く削除されます。',
+  imageCutoutRemoved: '現在のプレビューでは約 {pct}% のピクセルを削除済み。',
+  imageCutoutAlmostAll: '画像のほぼ全体が削除されます。許容値を下げてください。',
   imageCropHint:
     'ハンドルをドラッグするか枠内を移動して残す範囲を選択。Enter で適用、Esc でキャンセル',
   imageApply: '適用',
@@ -181,4 +183,15 @@ export const ja = {
   presentNewTab: '新しいタブ',
   base64Badge: '[Base64 データ · {size}]',
   base64Tooltip: 'Base64 データ（約 {size}）',
+  startTitle: '自分で始める',
+  startBlank: '空白のページ',
+  startBlankHint: 'ゼロから作成',
+  startPasteHtml: 'HTML を貼り付け',
+  startPasteHtmlHint: 'コピーしたコードをページに',
+  startOpenFile: 'ファイルを開く',
+  startOpenFileHint: '既存のファイルの続きから',
+  startPasteEmpty: 'HTML コードをコピーしてから「HTML を貼り付け」を選んでください',
+  canvasAwaitAnswer: 'AI の質問への回答を待っています',
+  canvasAwaitConfirm: 'プランの確認を待っています',
+  canvasWriting: 'ページを作成中',
 } satisfies Record<keyof typeof zh, string>

@@ -52,7 +52,12 @@ export const strings = {
     askStep3Title: '点击引用',
     askStep3Desc: '回答标注来源文件,点引用直接跳过去',
     askCtaRecents: '去最近文件收藏',
-    askNoSave: '对话不会保存,重启应用后清空。',
+    askNoSave: '对话保存在本机，重启应用后仍会保留。',
+    askExportAll: '导出全部对话（ZIP）',
+    askExportThread: '导出对话「{label}」（JSON）',
+    askExportSaved: '已导出:{name}',
+    askExportFailed: '导出失败：{error}',
+    askExportNone: '暂无可导出的对话',
     askUnknownError: 'AI 请求失败,请重试。',
     navCloud: 'Genspark Projects',
     cloudSubtitle: '在网页端用 Genspark AI 创建的项目。编辑在浏览器中继续——点击任意项目即可打开。',
@@ -321,7 +326,7 @@ export const strings = {
     setGrpAi: 'AI 助手',
     setGrpFiles: '文档与文件',
     setGrpStartup: '启动与隐私',
-    setGrpExperimental: '实验性功能',
+    setSecVoice: '语音',
     setVoiceControl: '语音控制',
     setVoiceControlDesc:
       '说出或输入指令，GenOffice 就会编辑当前打开的文档，也可以替你打开、读取和操作其他应用。登录后，你的语音和指令会发送到 Genspark 进行识别和执行。开启后，标签栏会出现一个麦克风按钮。',
@@ -421,6 +426,8 @@ export const strings = {
     setAiThinkingDefault: '跟随模型默认',
     setAiApiKey: 'API Key',
     setAiKeyHint: '密钥仅保存在本机。',
+    setShowApiKey: '显示 API Key',
+    setHideApiKey: '隐藏 API Key',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: '留空使用官方端点。',
     setAiEndpoint: '端点',
@@ -457,6 +464,9 @@ export const strings = {
       '留空 API key 即可免费使用 Parallel 搜索（用量有限）。填写 key 可使用你的 Parallel 账户。图片搜索使用其他来源。',
     setAiSearchKeenableHint:
       '留空 API key 即可免费使用 Keenable 搜索（用量有限）。填写 key 可使用你的 Keenable 账户。图片搜索使用其他来源。',
+    setAiSearchGenSearchHint:
+      '连接你自己部署的 Gen Search 本地索引（例如局域网里的离线 Wikipedia 与新闻库）。选它后网页搜索只查本地索引，查询词不会发到互联网；没有图片搜索。',
+    setAiSearchGenSearchUrl: 'Gen Search 地址',
     setAiCapImage: '生图',
     setAiCapAnalysis: '图片解析',
     setAiCapVideo: '视频解析',
@@ -486,6 +496,7 @@ export const strings = {
     language: '语言',
     closeTab: '关闭标签',
     tabList: '全部标签',
+    tabListCount: '共 {n} 个标签，{m} 个未显示',
     appMenu: '菜单',
     newTab: '新建标签页',
     // First-run onboarding
@@ -626,7 +637,12 @@ export const strings = {
     askStep3Title: 'Open citations',
     askStep3Desc: 'Answers name the source file; click one to jump there',
     askCtaRecents: 'Star files from Recents',
-    askNoSave: 'The conversation is not saved; it clears when the app restarts.',
+    askNoSave: 'Conversations are stored locally on this device and kept after a restart.',
+    askExportAll: 'Export all conversations (ZIP)',
+    askExportThread: 'Export conversation "{label}" (JSON)',
+    askExportSaved: 'Exported: {name}',
+    askExportFailed: 'Export failed: {error}',
+    askExportNone: 'No conversations to export yet',
     askUnknownError: 'The AI request failed. Try again.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -899,7 +915,7 @@ export const strings = {
     setGrpAi: 'AI assistant',
     setGrpFiles: 'Documents & files',
     setGrpStartup: 'Startup & privacy',
-    setGrpExperimental: 'Experimental',
+    setSecVoice: 'Voice',
     setVoiceControl: 'Voice control',
     setVoiceControlDesc:
       'Speak or type a command and GenOffice edits the open document, or opens, reads and operates other applications for you. When you are signed in, your speech and the command go to Genspark to be recognized and carried out. Turning this on adds a microphone button to the tab bar.',
@@ -1005,6 +1021,8 @@ export const strings = {
     setAiThinkingDefault: 'Model default',
     setAiApiKey: 'API Key',
     setAiKeyHint: 'Stored only on this device.',
+    setShowApiKey: 'Show API key',
+    setHideApiKey: 'Hide API key',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Leave empty for the official endpoint.',
     setAiEndpoint: 'Endpoint',
@@ -1042,6 +1060,9 @@ export const strings = {
       'Leave the key blank for free Parallel search (limited usage). Add a key to use your Parallel account. Image search uses other sources.',
     setAiSearchKeenableHint:
       'Leave the key blank for free Keenable search (limited usage). Add a key to use your Keenable account. Image search uses other sources.',
+    setAiSearchGenSearchHint:
+      'Searches your own Gen Search index (for example an offline Wikipedia and news library on your LAN). With it selected, web search only asks this index and no query goes to the internet; there is no image search.',
+    setAiSearchGenSearchUrl: 'Gen Search URL',
     setAiCapImage: 'Image generation',
     setAiCapAnalysis: 'Image analysis',
     setAiCapVideo: 'Video analysis',
@@ -1071,6 +1092,7 @@ export const strings = {
     language: 'Language',
     closeTab: 'Close tab',
     tabList: 'All tabs',
+    tabListCount: '{n} tabs, {m} not shown',
     appMenu: 'Menu',
     newTab: 'New tab',
     // First-run onboarding
@@ -1217,7 +1239,13 @@ export const strings = {
     askStep3Title: 'Nhấp trích dẫn',
     askStep3Desc: 'Câu trả lời nêu tên tệp nguồn; nhấp để nhảy tới',
     askCtaRecents: 'Gắn sao từ Gần đây',
-    askNoSave: 'Cuộc trò chuyện không được lưu; sẽ bị xóa khi khởi động lại ứng dụng.',
+    askNoSave:
+      'Cuộc trò chuyện được lưu trên thiết bị này và vẫn giữ lại sau khi khởi động lại ứng dụng.',
+    askExportAll: 'Xuất tất cả cuộc trò chuyện (ZIP)',
+    askExportThread: 'Xuất cuộc trò chuyện "{label}" (JSON)',
+    askExportSaved: 'Đã xuất: {name}',
+    askExportFailed: 'Không thể xuất: {error}',
+    askExportNone: 'Chưa có cuộc trò chuyện nào để xuất',
     askUnknownError: 'Yêu cầu AI thất bại. Thử lại.',
     navCloud: 'Dự án Genspark',
     cloudSubtitle:
@@ -1489,7 +1517,7 @@ export const strings = {
     setGrpAi: 'Trợ lý AI',
     setGrpFiles: 'Tài liệu & tệp',
     setGrpStartup: 'Khởi động & quyền riêng tư',
-    setGrpExperimental: 'Thử nghiệm',
+    setSecVoice: 'Giọng nói',
     setVoiceControl: 'Điều khiển bằng giọng nói',
     setVoiceControlDesc:
       'Nói hoặc nhập một lệnh và GenOffice sẽ chỉnh sửa tài liệu đang mở, hoặc mở, đọc và thao tác các ứng dụng khác thay bạn. Khi bạn đã đăng nhập, giọng nói và lệnh của bạn được gửi đến Genspark để nhận dạng và thực hiện. Khi bật, một nút micrô sẽ xuất hiện trên thanh thẻ.',
@@ -1598,6 +1626,8 @@ export const strings = {
     setAiThinkingDefault: 'Mặc định của mô hình',
     setAiApiKey: 'Khóa API',
     setAiKeyHint: 'Chỉ được lưu trữ trên thiết bị này.',
+    setShowApiKey: 'Hiện khóa API',
+    setHideApiKey: 'Ẩn khóa API',
     setAiBaseUrl: 'URL cơ sở',
     setAiBaseUrlHint: 'Để trống để sử dụng điểm cuối chính thức.',
     setAiEndpoint: 'Điểm cuối',
@@ -1636,6 +1666,9 @@ export const strings = {
       'Để trống khóa để dùng tìm kiếm Parallel miễn phí (giới hạn lượt dùng). Nhập khóa để dùng tài khoản Parallel của bạn. Tìm kiếm hình ảnh sử dụng các nguồn khác.',
     setAiSearchKeenableHint:
       'Để trống khóa để dùng tìm kiếm Keenable miễn phí (giới hạn lượt dùng). Nhập khóa để dùng tài khoản Keenable của bạn. Tìm kiếm hình ảnh sử dụng các nguồn khác.',
+    setAiSearchGenSearchHint:
+      'Tìm kiếm trong chỉ mục Gen Search do bạn tự triển khai (ví dụ thư viện Wikipedia và tin tức ngoại tuyến trong mạng LAN). Khi chọn mục này, tìm kiếm web chỉ hỏi chỉ mục đó và không truy vấn nào được gửi ra Internet; không có tìm kiếm hình ảnh.',
+    setAiSearchGenSearchUrl: 'URL Gen Search',
     setAiCapImage: 'Tạo hình ảnh',
     setAiCapAnalysis: 'Phân tích hình ảnh',
     setAiCapVideo: 'Phân tích video',
@@ -1665,6 +1698,7 @@ export const strings = {
     language: 'Ngôn ngữ',
     closeTab: 'Đóng tab',
     tabList: 'Tất cả các tab',
+    tabListCount: '{n} tab, {m} tab chưa hiển thị',
     appMenu: 'Menu',
     newTab: 'Tab mới',
     // First-run onboarding
@@ -1812,7 +1846,13 @@ export const strings = {
     askStep3Title: 'Alıntıları açın',
     askStep3Desc: 'Yanıtlar kaynak dosyayı belirtir; oraya gitmek için birine tıklayın',
     askCtaRecents: 'Son kullanılanlardan dosya yıldızlayın',
-    askNoSave: 'Konuşma kaydedilmez; uygulama yeniden başlatıldığında silinir.',
+    askNoSave:
+      'Konuşmalar bu cihazda yerel olarak saklanır ve uygulama yeniden başlatıldığında korunur.',
+    askExportAll: 'Tüm konuşmaları dışa aktar (ZIP)',
+    askExportThread: '"{label}" konuşmasını dışa aktar (JSON)',
+    askExportSaved: 'Dışa aktarıldı: {name}',
+    askExportFailed: 'Dışa aktarılamadı: {error}',
+    askExportNone: 'Henüz dışa aktarılacak konuşma yok',
     askUnknownError: 'AI isteği başarısız oldu. Yeniden deneyin.',
     navCloud: 'Genspark Projeleri',
     cloudSubtitle:
@@ -2086,7 +2126,7 @@ export const strings = {
     setGrpAi: 'Yapay zekâ asistanı',
     setGrpFiles: 'Belgeler ve dosyalar',
     setGrpStartup: 'Başlangıç ve gizlilik',
-    setGrpExperimental: 'Deneysel',
+    setSecVoice: 'Ses',
     setVoiceControl: 'Sesle kontrol',
     setVoiceControlDesc:
       'Bir komut söyleyin veya yazın; GenOffice açık belgeyi düzenler ya da sizin için başka uygulamaları açar, okur ve kullanır. Oturum açtığınızda konuşmanız ve komut, tanınmak ve yerine getirilmek üzere Genspark’a gönderilir. Bu ayar açıldığında sekme çubuğuna bir mikrofon düğmesi eklenir.',
@@ -2194,6 +2234,8 @@ export const strings = {
     setAiThinkingDefault: 'Model varsayılanı',
     setAiApiKey: 'API Anahtarı',
     setAiKeyHint: 'Yalnızca bu cihazda saklanır.',
+    setShowApiKey: 'API Anahtarını göster',
+    setHideApiKey: 'API Anahtarını gizle',
     setAiBaseUrl: 'Temel URL',
     setAiBaseUrlHint: 'Resmi uç nokta için boş bırakın.',
     setAiEndpoint: 'Uç nokta',
@@ -2234,6 +2276,9 @@ export const strings = {
       'Ücretsiz Parallel araması için anahtarı boş bırakın (sınırlı kullanım). Parallel hesabınızı kullanmak için bir anahtar ekleyin. Görüntü araması diğer kaynakları kullanır.',
     setAiSearchKeenableHint:
       'Ücretsiz Keenable araması için anahtarı boş bırakın (sınırlı kullanım). Keenable hesabınızı kullanmak için bir anahtar ekleyin. Görüntü araması diğer kaynakları kullanır.',
+    setAiSearchGenSearchHint:
+      'Kendi kurduğunuz Gen Search dizininde arar (örneğin yerel ağınızdaki çevrimdışı Wikipedia ve haber arşivi). Seçildiğinde web araması yalnızca bu dizine sorulur ve hiçbir sorgu internete gitmez; görsel arama yoktur.',
+    setAiSearchGenSearchUrl: 'Gen Search URL’si',
     setAiCapImage: 'Görüntü oluşturma',
     setAiCapAnalysis: 'Görüntü analizi',
     setAiCapVideo: 'Video analizi',
@@ -2263,6 +2308,7 @@ export const strings = {
     language: 'Dil',
     closeTab: 'Sekmeyi kapat',
     tabList: 'Tüm sekmeler',
+    tabListCount: '{n} sekme, {m} tanesi gösterilmiyor',
     appMenu: 'Menü',
     newTab: 'Yeni sekme',
     // First-run onboarding
@@ -2411,7 +2457,13 @@ export const strings = {
     askStep3Title: 'Hivatkozások megnyitása',
     askStep3Desc: 'A válaszok megnevezik a forrásfájlt; kattints egy hivatkozásra az odaugráshoz',
     askCtaRecents: 'Fájlok csillagozása a Legutóbbiakban',
-    askNoSave: 'A csevegés nem kerül mentésre; az alkalmazás újraindításakor törlődik.',
+    askNoSave:
+      'A beszélgetések ezen az eszközön helyben tárolódnak, és az alkalmazás újraindítása után is megmaradnak.',
+    askExportAll: 'Összes beszélgetés exportálása (ZIP)',
+    askExportThread: 'Beszélgetés exportálása: „{label}” (JSON)',
+    askExportSaved: 'Exportálva: {name}',
+    askExportFailed: 'Nem sikerült exportálni: {error}',
+    askExportNone: 'Még nincs exportálható beszélgetés',
     askUnknownError: 'Az AI-kérés nem sikerült. Próbáld újra.',
     navCloud: 'Genspark-projektek',
     cloudSubtitle:
@@ -2691,7 +2743,7 @@ export const strings = {
     setGrpAi: 'AI-asszisztens',
     setGrpFiles: 'Dokumentumok és fájlok',
     setGrpStartup: 'Indítás és adatvédelem',
-    setGrpExperimental: 'Kísérleti',
+    setSecVoice: 'Hang',
     setVoiceControl: 'Hangvezérlés',
     setVoiceControlDesc:
       'Mondjon ki vagy írjon be egy parancsot, és a GenOffice szerkeszti a megnyitott dokumentumot, vagy más alkalmazásokat nyit meg, olvas és kezel Ön helyett. Ha be van jelentkezve, a beszéde és a parancs a Gensparkhoz kerül felismerésre és végrehajtásra. Bekapcsolásakor egy mikrofongomb jelenik meg a lapsávon.',
@@ -2800,6 +2852,8 @@ export const strings = {
     setAiThinkingDefault: 'A modell alapértelmezése',
     setAiApiKey: 'API-kulcs',
     setAiKeyHint: 'Csak ezen az eszközön tárolódik.',
+    setShowApiKey: 'API-kulcs megjelenítése',
+    setHideApiKey: 'API-kulcs elrejtése',
     setAiBaseUrl: 'Alap URL',
     setAiBaseUrlHint: 'A hivatalos végponthoz hagyd üresen.',
     setAiEndpoint: 'Végpont',
@@ -2840,6 +2894,9 @@ export const strings = {
       'Hagyd üresen a kulcsot az ingyenes Parallel-kereséshez (korlátozott használat). Adj meg egy kulcsot a saját Parallel-fiókod használatához. A képkeresés más forrásokat használ.',
     setAiSearchKeenableHint:
       'Hagyd üresen a kulcsot az ingyenes Keenable-kereséshez (korlátozott használat). Adj meg egy kulcsot a saját Keenable-fiókod használatához. A képkeresés más forrásokat használ.',
+    setAiSearchGenSearchHint:
+      'A saját telepítésű Gen Search indexben keres (például a helyi hálózaton lévő offline Wikipédia- és hírgyűjteményben). Ha ezt választja, a webes keresés csak ezt az indexet kérdezi, és egyetlen lekérdezés sem jut ki az internetre; képkeresés nincs.',
+    setAiSearchGenSearchUrl: 'Gen Search URL',
     setAiCapImage: 'Képgenerálás',
     setAiCapAnalysis: 'Képelemzés',
     setAiCapVideo: 'Videóelemzés',
@@ -2869,6 +2926,7 @@ export const strings = {
     language: 'Nyelv',
     closeTab: 'Lap bezárása',
     tabList: 'Összes lap',
+    tabListCount: '{n} lap, ebből {m} nem látszik',
     appMenu: 'Menü',
     newTab: 'Új lap',
     // First-run onboarding
@@ -3018,7 +3076,12 @@ export const strings = {
     askStep3Title: '出典をクリック',
     askStep3Desc: '回答には来源ファイルが示され、クリックで開きます',
     askCtaRecents: '「最近」からスターを付ける',
-    askNoSave: '会話は保存されません。アプリを再起動すると消えます。',
+    askNoSave: '会話はこの端末にローカル保存され、アプリを再起動しても残ります。',
+    askExportAll: 'すべての会話をエクスポート（ZIP）',
+    askExportThread: '会話「{label}」をエクスポート（JSON）',
+    askExportSaved: 'エクスポート済み: {name}',
+    askExportFailed: 'エクスポートできませんでした: {error}',
+    askExportNone: 'エクスポートする会話はまだありません',
     askUnknownError: 'AI リクエストに失敗しました。もう一度お試しください。',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -3301,7 +3364,7 @@ export const strings = {
     setGrpAi: 'AI アシスタント',
     setGrpFiles: 'ドキュメントとファイル',
     setGrpStartup: '起動とプライバシー',
-    setGrpExperimental: '試験的な機能',
+    setSecVoice: '音声',
     setVoiceControl: '音声コントロール',
     setVoiceControlDesc:
       'コマンドを話すか入力すると、GenOffice が開いているドキュメントを編集したり、ほかのアプリを開いて読み取り、操作したりします。サインイン中は、音声とコマンドが認識と実行のために Genspark に送信されます。オンにすると、タブバーにマイクボタンが追加されます。',
@@ -3410,6 +3473,8 @@ export const strings = {
     setAiThinkingDefault: 'モデルのデフォルト',
     setAiApiKey: 'APIキー',
     setAiKeyHint: 'キーはこの端末にのみ保存されます。',
+    setShowApiKey: 'APIキーを表示',
+    setHideApiKey: 'APIキーを隠す',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: '空欄で公式エンドポイントを使用します。',
     setAiEndpoint: 'エンドポイント',
@@ -3446,6 +3511,9 @@ export const strings = {
       'キーを空欄にすると Parallel 検索を無料で使えます（利用制限あり）。キーを入力すると自分の Parallel アカウントを使用します。画像検索には他のソースを使用します。',
     setAiSearchKeenableHint:
       'キーを空欄にすると Keenable 検索を無料で使えます（利用制限あり）。キーを入力すると自分の Keenable アカウントを使用します。画像検索には他のソースを使用します。',
+    setAiSearchGenSearchHint:
+      '自分で用意した Gen Search のローカルインデックス（LAN 内のオフライン Wikipedia やニュースなど）を検索します。選択すると Web 検索はこのインデックスだけに問い合わせ、検索語はインターネットに送られません。画像検索はありません。',
+    setAiSearchGenSearchUrl: 'Gen Search の URL',
     setAiCapImage: '画像生成',
     setAiCapAnalysis: '画像解析',
     setAiCapVideo: '動画解析',
@@ -3477,6 +3545,7 @@ export const strings = {
     language: '言語',
     closeTab: 'タブを閉じる',
     tabList: 'すべてのタブ',
+    tabListCount: 'タブ {n} 個、うち {m} 個は非表示',
     appMenu: 'メニュー',
     newTab: '新しいタブ',
     // First-run onboarding
@@ -3624,7 +3693,12 @@ export const strings = {
     askStep3Title: '인용 클릭',
     askStep3Desc: '답변에 출처 파일이 표시되고, 클릭하면 바로 이동해요',
     askCtaRecents: '최근 파일에 별표하기',
-    askNoSave: '대화는 저장되지 않으며, 앱을 다시 시작하면 지워집니다.',
+    askNoSave: '대화는 이 기기에 로컬로 저장되며 앱을 다시 시작해도 유지됩니다.',
+    askExportAll: '모든 대화 내보내기 (ZIP)',
+    askExportThread: '대화 "{label}" 내보내기 (JSON)',
+    askExportSaved: '내보냄: {name}',
+    askExportFailed: '내보내지 못했습니다: {error}',
+    askExportNone: '아직 내보낼 대화가 없습니다',
     askUnknownError: 'AI 요청에 실패했습니다. 다시 시도해 주세요.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -3900,7 +3974,7 @@ export const strings = {
     setGrpAi: 'AI 어시스턴트',
     setGrpFiles: '문서 및 파일',
     setGrpStartup: '시작 및 개인정보',
-    setGrpExperimental: '실험적 기능',
+    setSecVoice: '음성',
     setVoiceControl: '음성 제어',
     setVoiceControlDesc:
       '명령을 말하거나 입력하면 GenOffice가 열려 있는 문서를 편집하거나 다른 앱을 대신 열고 읽고 조작합니다. 로그인한 상태에서는 음성과 명령이 인식 및 실행을 위해 Genspark로 전송됩니다. 켜면 탭 막대에 마이크 버튼이 추가됩니다.',
@@ -4005,6 +4079,8 @@ export const strings = {
     setAiThinkingDefault: '모델 기본값',
     setAiApiKey: 'API 키',
     setAiKeyHint: '키는 이 기기에만 저장됩니다.',
+    setShowApiKey: 'API 키 표시',
+    setHideApiKey: 'API 키 숨기기',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: '비워 두면 공식 엔드포인트를 사용합니다.',
     setAiEndpoint: '엔드포인트',
@@ -4041,6 +4117,9 @@ export const strings = {
       '키를 비워 두면 Parallel 검색을 무료로 사용할 수 있습니다(사용량 제한). 키를 입력하면 자신의 Parallel 계정을 사용합니다. 이미지 검색은 다른 소스를 사용합니다.',
     setAiSearchKeenableHint:
       '키를 비워 두면 Keenable 검색을 무료로 사용할 수 있습니다(사용량 제한). 키를 입력하면 자신의 Keenable 계정을 사용합니다. 이미지 검색은 다른 소스를 사용합니다.',
+    setAiSearchGenSearchHint:
+      '직접 구축한 Gen Search 로컬 색인(예: LAN 안의 오프라인 Wikipedia·뉴스 자료)을 검색합니다. 선택하면 웹 검색은 이 색인에만 묻고 검색어가 인터넷으로 나가지 않습니다. 이미지 검색은 없습니다.',
+    setAiSearchGenSearchUrl: 'Gen Search URL',
     setAiCapImage: '이미지 생성',
     setAiCapAnalysis: '이미지 분석',
     setAiCapVideo: '동영상 분석',
@@ -4072,6 +4151,7 @@ export const strings = {
     language: '언어',
     closeTab: '탭 닫기',
     tabList: '모든 탭',
+    tabListCount: '탭 {n}개, {m}개는 표시되지 않음',
     appMenu: '메뉴',
     newTab: '새 탭',
     // First-run onboarding
@@ -4221,7 +4301,13 @@ export const strings = {
     askStep3Title: 'Ouvrez les citations',
     askStep3Desc: 'Les réponses citent le fichier source ; cliquez pour y aller',
     askCtaRecents: 'Ajouter depuis Récents',
-    askNoSave: 'La conversation n’est pas enregistrée ; elle s’efface au redémarrage de l’app.',
+    askNoSave:
+      'Les conversations sont enregistrées localement sur cet appareil et conservées après un redémarrage.',
+    askExportAll: 'Exporter toutes les conversations (ZIP)',
+    askExportThread: 'Exporter la conversation « {label} » (JSON)',
+    askExportSaved: 'Exporté : {name}',
+    askExportFailed: 'Export impossible : {error}',
+    askExportNone: 'Aucune conversation à exporter pour le moment',
     askUnknownError: 'La requête IA a échoué. Réessayez.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -4506,7 +4592,7 @@ export const strings = {
     setGrpAi: 'Assistant IA',
     setGrpFiles: 'Documents et fichiers',
     setGrpStartup: 'Démarrage et confidentialité',
-    setGrpExperimental: 'Expérimental',
+    setSecVoice: 'Voix',
     setVoiceControl: 'Commande vocale',
     setVoiceControlDesc:
       'Énoncez ou saisissez une commande et GenOffice modifie le document ouvert, ou ouvre, lit et utilise d’autres applications pour vous. Lorsque vous êtes connecté, votre voix et la commande sont envoyées à Genspark pour être reconnues et exécutées. L’activation ajoute un bouton de microphone à la barre d’onglets.',
@@ -4616,6 +4702,8 @@ export const strings = {
     setAiThinkingDefault: 'Défaut du modèle',
     setAiApiKey: 'Clé API',
     setAiKeyHint: 'Stockée uniquement sur cet appareil.',
+    setShowApiKey: 'Afficher la clé API',
+    setHideApiKey: 'Masquer la clé API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Laisser vide pour le point de terminaison officiel.',
     setAiEndpoint: 'Point de terminaison',
@@ -4657,6 +4745,9 @@ export const strings = {
       'Laissez la clé vide pour la recherche Parallel gratuite (usage limité). Ajoutez une clé pour utiliser votre compte Parallel. La recherche d’images utilise d’autres sources.',
     setAiSearchKeenableHint:
       'Laissez la clé vide pour la recherche Keenable gratuite (usage limité). Ajoutez une clé pour utiliser votre compte Keenable. La recherche d’images utilise d’autres sources.',
+    setAiSearchGenSearchHint:
+      'Interroge votre propre index Gen Search (par exemple une bibliothèque Wikipédia et actualités hors ligne sur votre réseau local). Une fois sélectionné, la recherche web n’interroge que cet index et aucune requête ne part sur Internet ; pas de recherche d’images.',
+    setAiSearchGenSearchUrl: 'URL de Gen Search',
     setAiCapImage: "Génération d'images",
     setAiCapAnalysis: "Analyse d'images",
     setAiCapVideo: 'Analyse vidéo',
@@ -4688,6 +4779,7 @@ export const strings = {
     language: 'Langue',
     closeTab: "Fermer l'onglet",
     tabList: 'Tous les onglets',
+    tabListCount: '{n} onglets, {m} hors de la barre',
     appMenu: 'Menu',
     newTab: 'Nouvel onglet',
     // First-run onboarding
@@ -4838,7 +4930,13 @@ export const strings = {
     askStep3Title: 'Verweise öffnen',
     askStep3Desc: 'Antworten nennen die Quelldatei; ein Klick springt dorthin',
     askCtaRecents: 'Aus Zuletzt verwendet markieren',
-    askNoSave: 'Die Unterhaltung wird nicht gespeichert; sie wird beim Neustart der App gelöscht.',
+    askNoSave:
+      'Unterhaltungen werden lokal auf diesem Gerät gespeichert und bleiben nach einem Neustart erhalten.',
+    askExportAll: 'Alle Unterhaltungen exportieren (ZIP)',
+    askExportThread: 'Unterhaltung „{label}“ exportieren (JSON)',
+    askExportSaved: 'Exportiert: {name}',
+    askExportFailed: 'Export fehlgeschlagen: {error}',
+    askExportNone: 'Noch keine Unterhaltungen zum Exportieren',
     askUnknownError: 'Die KI-Anfrage ist fehlgeschlagen. Bitte erneut versuchen.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -5125,7 +5223,7 @@ export const strings = {
     setGrpAi: 'KI-Assistent',
     setGrpFiles: 'Dokumente & Dateien',
     setGrpStartup: 'Start & Datenschutz',
-    setGrpExperimental: 'Experimentell',
+    setSecVoice: 'Stimme',
     setVoiceControl: 'Sprachsteuerung',
     setVoiceControlDesc:
       'Sprechen oder tippen Sie einen Befehl, und GenOffice bearbeitet das geöffnete Dokument oder öffnet, liest und bedient andere Programme für Sie. Wenn Sie angemeldet sind, werden Ihre Sprache und der Befehl zur Erkennung und Ausführung an Genspark gesendet. Beim Einschalten erscheint eine Mikrofontaste in der Tableiste.',
@@ -5235,6 +5333,8 @@ export const strings = {
     setAiThinkingDefault: 'Modellstandard',
     setAiApiKey: 'API-Schlüssel',
     setAiKeyHint: 'Wird nur auf diesem Gerät gespeichert.',
+    setShowApiKey: 'API-Schlüssel anzeigen',
+    setHideApiKey: 'API-Schlüssel ausblenden',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Leer lassen für den offiziellen Endpunkt.',
     setAiEndpoint: 'Endpunkt',
@@ -5273,6 +5373,9 @@ export const strings = {
       'Ohne Schlüssel ist die Parallel-Suche kostenlos (begrenzte Nutzung). Mit einem Schlüssel verwenden Sie Ihr Parallel-Konto. Die Bildsuche nutzt andere Quellen.',
     setAiSearchKeenableHint:
       'Ohne Schlüssel ist die Keenable-Suche kostenlos (begrenzte Nutzung). Mit einem Schlüssel verwenden Sie Ihr Keenable-Konto. Die Bildsuche nutzt andere Quellen.',
+    setAiSearchGenSearchHint:
+      'Durchsucht Ihren eigenen Gen-Search-Index (zum Beispiel eine Offline-Wikipedia- und Nachrichtensammlung im LAN). Ist er ausgewählt, fragt die Websuche nur diesen Index, und keine Suchanfrage geht ins Internet; eine Bildsuche gibt es nicht.',
+    setAiSearchGenSearchUrl: 'Gen-Search-URL',
     setAiCapImage: 'Bildgenerierung',
     setAiCapAnalysis: 'Bildanalyse',
     setAiCapVideo: 'Videoanalyse',
@@ -5304,6 +5407,7 @@ export const strings = {
     language: 'Sprache',
     closeTab: 'Tab schließen',
     tabList: 'Alle Tabs',
+    tabListCount: '{n} Tabs, {m} nicht angezeigt',
     appMenu: 'Menü',
     newTab: 'Neuer Tab',
     // First-run onboarding
@@ -5452,7 +5556,13 @@ export const strings = {
     askStep3Title: 'Abre las citas',
     askStep3Desc: 'Las respuestas citan el archivo fuente; haz clic para ir a él',
     askCtaRecents: 'Marcar desde Recientes',
-    askNoSave: 'La conversación no se guarda; se borra al reiniciar la aplicación.',
+    askNoSave:
+      'Las conversaciones se guardan localmente en este dispositivo y se conservan al reiniciar la aplicación.',
+    askExportAll: 'Exportar todas las conversaciones (ZIP)',
+    askExportThread: 'Exportar la conversación «{label}» (JSON)',
+    askExportSaved: 'Exportado: {name}',
+    askExportFailed: 'No se pudo exportar: {error}',
+    askExportNone: 'Todavía no hay conversaciones para exportar',
     askUnknownError: 'La solicitud de IA falló. Inténtalo de nuevo.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -5738,7 +5848,7 @@ export const strings = {
     setGrpAi: 'Asistente de IA',
     setGrpFiles: 'Documentos y archivos',
     setGrpStartup: 'Inicio y privacidad',
-    setGrpExperimental: 'Experimental',
+    setSecVoice: 'Voz',
     setVoiceControl: 'Control por voz',
     setVoiceControlDesc:
       'Diga o escriba un comando y GenOffice edita el documento abierto, o abre, lee y maneja otras aplicaciones por usted. Cuando ha iniciado sesión, su voz y el comando se envían a Genspark para reconocerlos y ejecutarlos. Al activarlo se añade un botón de micrófono a la barra de pestañas.',
@@ -5846,6 +5956,8 @@ export const strings = {
     setAiThinkingDefault: 'Predeterminado del modelo',
     setAiApiKey: 'Clave de API',
     setAiKeyHint: 'Se guarda solo en este dispositivo.',
+    setShowApiKey: 'Mostrar la clave de API',
+    setHideApiKey: 'Ocultar la clave de API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Deja vacío para usar el endpoint oficial.',
     setAiEndpoint: 'Endpoint',
@@ -5884,6 +5996,9 @@ export const strings = {
       'Deja la clave vacía para usar la búsqueda gratuita de Parallel (uso limitado). Añade una clave para usar tu cuenta de Parallel. Las imágenes se buscan en otras fuentes.',
     setAiSearchKeenableHint:
       'Deja la clave vacía para usar la búsqueda gratuita de Keenable (uso limitado). Añade una clave para usar tu cuenta de Keenable. Las imágenes se buscan en otras fuentes.',
+    setAiSearchGenSearchHint:
+      'Busca en tu propio índice de Gen Search (por ejemplo, una biblioteca de Wikipedia y noticias sin conexión en tu red local). Al seleccionarlo, la búsqueda web solo consulta este índice y ninguna consulta sale a Internet; no hay búsqueda de imágenes.',
+    setAiSearchGenSearchUrl: 'URL de Gen Search',
     setAiCapImage: 'Generación de imágenes',
     setAiCapAnalysis: 'Análisis de imágenes',
     setAiCapVideo: 'Análisis de vídeo',
@@ -5915,6 +6030,7 @@ export const strings = {
     language: 'Idioma',
     closeTab: 'Cerrar pestaña',
     tabList: 'Todas las pestañas',
+    tabListCount: '{n} pestañas, {m} sin mostrar',
     appMenu: 'Menú',
     newTab: 'Nueva pestaña',
     // First-run onboarding
@@ -6063,7 +6179,12 @@ export const strings = {
     askStep3Title: 'คลิกการอ้างอิง',
     askStep3Desc: 'คำตอบระบุไฟล์ต้นทาง คลิกเพื่อไปที่ไฟล์นั้น',
     askCtaRecents: 'ให้ดาวจากเมนูล่าสุด',
-    askNoSave: 'บทสนทนาจะไม่ถูกบันทึก และจะล้างเมื่อรีสตาร์ทแอป',
+    askNoSave: 'การสนทนาจะถูกบันทึกไว้ในอุปกรณ์นี้และยังคงอยู่หลังจากรีสตาร์ทแอป',
+    askExportAll: 'ส่งออกการสนทนาทั้งหมด (ZIP)',
+    askExportThread: 'ส่งออกการสนทนา "{label}" (JSON)',
+    askExportSaved: 'ส่งออกแล้ว: {name}',
+    askExportFailed: 'ส่งออกไม่สำเร็จ: {error}',
+    askExportNone: 'ยังไม่มีการสนทนาที่จะส่งออก',
     askUnknownError: 'คำขอ AI ล้มเหลว โปรดลองอีกครั้ง',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -6338,7 +6459,7 @@ export const strings = {
     setGrpAi: 'ผู้ช่วย AI',
     setGrpFiles: 'เอกสารและไฟล์',
     setGrpStartup: 'การเริ่มต้นและความเป็นส่วนตัว',
-    setGrpExperimental: 'ทดลองใช้',
+    setSecVoice: 'เสียง',
     setVoiceControl: 'การควบคุมด้วยเสียง',
     setVoiceControlDesc:
       'พูดหรือพิมพ์คำสั่ง แล้ว GenOffice จะแก้ไขเอกสารที่เปิดอยู่ หรือเปิด อ่าน และควบคุมแอปอื่นแทนคุณ เมื่อลงชื่อเข้าใช้แล้ว เสียงพูดและคำสั่งของคุณจะถูกส่งไปยัง Genspark เพื่อรู้จำและดำเนินการ เมื่อเปิดใช้จะมีปุ่มไมโครโฟนเพิ่มในแถบแท็บ',
@@ -6442,6 +6563,8 @@ export const strings = {
     setAiThinkingDefault: 'ค่าเริ่มต้นของโมเดล',
     setAiApiKey: 'คีย์ API',
     setAiKeyHint: 'จัดเก็บไว้ในเครื่องนี้เท่านั้น',
+    setShowApiKey: 'แสดงคีย์ API',
+    setHideApiKey: 'ซ่อนคีย์ API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'เว้นว่างเพื่อใช้ปลายทางอย่างเป็นทางการ',
     setAiEndpoint: 'ปลายทาง',
@@ -6479,6 +6602,9 @@ export const strings = {
       'เว้นคีย์ว่างไว้เพื่อค้นหาด้วย Parallel ฟรี (จำกัดการใช้งาน) เพิ่มคีย์เพื่อใช้บัญชี Parallel ของคุณ การค้นหารูปภาพใช้แหล่งข้อมูลอื่น',
     setAiSearchKeenableHint:
       'เว้นคีย์ว่างไว้เพื่อค้นหาด้วย Keenable ฟรี (จำกัดการใช้งาน) เพิ่มคีย์เพื่อใช้บัญชี Keenable ของคุณ การค้นหารูปภาพใช้แหล่งข้อมูลอื่น',
+    setAiSearchGenSearchHint:
+      'ค้นหาในดัชนี Gen Search ที่คุณติดตั้งเอง (เช่น คลัง Wikipedia และข่าวแบบออฟไลน์ใน LAN) เมื่อเลือกตัวเลือกนี้ การค้นหาเว็บจะถามเฉพาะดัชนีนี้ และคำค้นจะไม่ถูกส่งออกไปยังอินเทอร์เน็ต ไม่มีการค้นหารูปภาพ',
+    setAiSearchGenSearchUrl: 'URL ของ Gen Search',
     setAiCapImage: 'สร้างภาพ',
     setAiCapAnalysis: 'วิเคราะห์ภาพ',
     setAiCapVideo: 'วิเคราะห์วิดีโอ',
@@ -6510,6 +6636,7 @@ export const strings = {
     language: 'ภาษา',
     closeTab: 'ปิดแท็บ',
     tabList: 'แท็บทั้งหมด',
+    tabListCount: 'ทั้งหมด {n} แท็บ ไม่แสดง {m} แท็บ',
     appMenu: 'เมนู',
     newTab: 'แท็บใหม่',
     // First-run onboarding
@@ -6655,7 +6782,13 @@ export const strings = {
     askStep3Title: 'Klik sitasi',
     askStep3Desc: 'Jawaban menyebut berkas sumbernya; klik untuk membukanya',
     askCtaRecents: 'Tandai dari Terbaru',
-    askNoSave: 'Percakapan tidak disimpan; akan hilang saat aplikasi dimulai ulang.',
+    askNoSave:
+      'Percakapan disimpan secara lokal di perangkat ini dan tetap ada setelah aplikasi dimulai ulang.',
+    askExportAll: 'Ekspor semua percakapan (ZIP)',
+    askExportThread: 'Ekspor percakapan "{label}" (JSON)',
+    askExportSaved: 'Diekspor: {name}',
+    askExportFailed: 'Gagal mengekspor: {error}',
+    askExportNone: 'Belum ada percakapan untuk diekspor',
     askUnknownError: 'Permintaan AI gagal. Coba lagi.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -6936,7 +7069,7 @@ export const strings = {
     setGrpAi: 'Asisten AI',
     setGrpFiles: 'Dokumen & file',
     setGrpStartup: 'Mulai & privasi',
-    setGrpExperimental: 'Eksperimental',
+    setSecVoice: 'Suara',
     setVoiceControl: 'Kontrol suara',
     setVoiceControlDesc:
       'Ucapkan atau ketik perintah dan GenOffice akan mengedit dokumen yang terbuka, atau membuka, membaca, dan mengoperasikan aplikasi lain untuk Anda. Saat Anda masuk, ucapan dan perintah Anda dikirim ke Genspark untuk dikenali dan dijalankan. Mengaktifkannya menambahkan tombol mikrofon ke bilah tab.',
@@ -7043,6 +7176,8 @@ export const strings = {
     setAiThinkingDefault: 'Default model',
     setAiApiKey: 'Kunci API',
     setAiKeyHint: 'Hanya disimpan di perangkat ini.',
+    setShowApiKey: 'Tampilkan kunci API',
+    setHideApiKey: 'Sembunyikan kunci API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Kosongkan untuk endpoint resmi.',
     setAiEndpoint: 'Endpoint',
@@ -7080,6 +7215,9 @@ export const strings = {
       'Kosongkan kunci untuk pencarian Parallel gratis (penggunaan terbatas). Tambahkan kunci untuk menggunakan akun Parallel Anda. Pencarian gambar memakai sumber lain.',
     setAiSearchKeenableHint:
       'Kosongkan kunci untuk pencarian Keenable gratis (penggunaan terbatas). Tambahkan kunci untuk menggunakan akun Keenable Anda. Pencarian gambar memakai sumber lain.',
+    setAiSearchGenSearchHint:
+      'Mencari di indeks Gen Search milik Anda sendiri (misalnya pustaka Wikipedia dan berita offline di LAN). Jika dipilih, pencarian web hanya menanyakan indeks ini dan tidak ada kueri yang keluar ke internet; tidak ada pencarian gambar.',
+    setAiSearchGenSearchUrl: 'URL Gen Search',
     setAiCapImage: 'Pembuatan gambar',
     setAiCapAnalysis: 'Analisis gambar',
     setAiCapVideo: 'Analisis video',
@@ -7111,6 +7249,7 @@ export const strings = {
     language: 'Bahasa',
     closeTab: 'Tutup tab',
     tabList: 'Semua tab',
+    tabListCount: '{n} tab, {m} tidak ditampilkan',
     appMenu: 'Menu',
     newTab: 'Tab baru',
     // First-run onboarding
@@ -7259,7 +7398,13 @@ export const strings = {
     askStep3Title: 'Открывайте источники',
     askStep3Desc: 'В ответах указан файл-источник; нажмите, чтобы перейти к нему',
     askCtaRecents: 'Добавить из «Недавних»',
-    askNoSave: 'Диалог не сохраняется и очищается при перезапуске приложения.',
+    askNoSave:
+      'Диалоги сохраняются локально на этом устройстве и остаются после перезапуска приложения.',
+    askExportAll: 'Экспортировать все диалоги (ZIP)',
+    askExportThread: 'Экспортировать диалог «{label}» (JSON)',
+    askExportSaved: 'Экспортировано: {name}',
+    askExportFailed: 'Не удалось экспортировать: {error}',
+    askExportNone: 'Пока нет диалогов для экспорта',
     askUnknownError: 'Запрос к ИИ не удался. Попробуйте снова.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -7538,7 +7683,7 @@ export const strings = {
     setGrpAi: 'ИИ-ассистент',
     setGrpFiles: 'Документы и файлы',
     setGrpStartup: 'Запуск и конфиденциальность',
-    setGrpExperimental: 'Экспериментальные функции',
+    setSecVoice: 'Голос',
     setVoiceControl: 'Голосовое управление',
     setVoiceControlDesc:
       'Произнесите или введите команду, и GenOffice изменит открытый документ либо откроет, прочитает и будет управлять другими приложениями за вас. Когда вы вошли в аккаунт, ваша речь и команда отправляются в Genspark для распознавания и выполнения. При включении на панели вкладок появляется кнопка микрофона.',
@@ -7645,6 +7790,8 @@ export const strings = {
     setAiThinkingDefault: 'По умолчанию модели',
     setAiApiKey: 'API-ключ',
     setAiKeyHint: 'Хранится только на этом устройстве.',
+    setShowApiKey: 'Показать API-ключ',
+    setHideApiKey: 'Скрыть API-ключ',
     setAiBaseUrl: 'Базовый URL',
     setAiBaseUrlHint: 'Оставьте пустым для официальной конечной точки.',
     setAiEndpoint: 'Эндпоинт',
@@ -7684,6 +7831,9 @@ export const strings = {
       'Оставьте ключ пустым для бесплатного поиска Parallel (с ограничениями). Добавьте ключ для использования своего аккаунта Parallel. Поиск изображений использует другие источники.',
     setAiSearchKeenableHint:
       'Оставьте ключ пустым для бесплатного поиска Keenable (с ограничениями). Добавьте ключ для использования своего аккаунта Keenable. Поиск изображений использует другие источники.',
+    setAiSearchGenSearchHint:
+      'Ищет в вашем собственном индексе Gen Search (например, в офлайн-библиотеке Википедии и новостей в локальной сети). Если он выбран, веб-поиск обращается только к этому индексу и ни один запрос не уходит в интернет; поиска изображений нет.',
+    setAiSearchGenSearchUrl: 'URL Gen Search',
     setAiCapImage: 'Генерация изображений',
     setAiCapAnalysis: 'Анализ изображений',
     setAiCapVideo: 'Анализ видео',
@@ -7715,6 +7865,7 @@ export const strings = {
     language: 'Язык',
     closeTab: 'Закрыть вкладку',
     tabList: 'Все вкладки',
+    tabListCount: 'Всего вкладок: {n}, не показано: {m}',
     appMenu: 'Меню',
     newTab: 'Новая вкладка',
     // First-run onboarding
@@ -7863,7 +8014,12 @@ export const strings = {
     askStep3Title: 'افتح الاستشهادات',
     askStep3Desc: 'تذكر الإجابات ملف المصدر؛ انقر للانتقال إليه',
     askCtaRecents: 'أضف نجمة من الملفات الأخيرة',
-    askNoSave: 'لا يتم حفظ المحادثة؛ تُمسح عند إعادة تشغيل التطبيق.',
+    askNoSave: 'تُحفظ المحادثات محليًا على هذا الجهاز وتبقى بعد إعادة تشغيل التطبيق.',
+    askExportAll: 'تصدير جميع المحادثات (ZIP)',
+    askExportThread: 'تصدير المحادثة "{label}" (JSON)',
+    askExportSaved: 'تم التصدير: {name}',
+    askExportFailed: 'تعذر التصدير: {error}',
+    askExportNone: 'لا توجد محادثات لتصديرها بعد',
     askUnknownError: 'فشل طلب الذكاء الاصطناعي. حاول مجدداً.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -8142,7 +8298,7 @@ export const strings = {
     setGrpAi: 'مساعد الذكاء الاصطناعي',
     setGrpFiles: 'المستندات والملفات',
     setGrpStartup: 'بدء التشغيل والخصوصية',
-    setGrpExperimental: 'تجريبي',
+    setSecVoice: 'الصوت',
     setVoiceControl: 'التحكم الصوتي',
     setVoiceControlDesc:
       'انطق أمرًا أو اكتبه وسيحرّر GenOffice المستند المفتوح، أو يفتح التطبيقات الأخرى ويقرؤها ويشغّلها نيابةً عنك. عند تسجيل الدخول يُرسَل كلامك والأمر إلى Genspark للتعرّف عليهما وتنفيذهما. عند التشغيل يُضاف زر ميكروفون إلى شريط علامات التبويب.',
@@ -8246,6 +8402,8 @@ export const strings = {
     setAiThinkingDefault: 'افتراضي النموذج',
     setAiApiKey: 'مفتاح API',
     setAiKeyHint: 'يُحفظ على هذا الجهاز فقط.',
+    setShowApiKey: 'إظهار مفتاح API',
+    setHideApiKey: 'إخفاء مفتاح API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'اتركه فارغًا لاستخدام نقطة النهاية الرسمية.',
     setAiEndpoint: 'نقطة النهاية',
@@ -8282,6 +8440,9 @@ export const strings = {
       'اترك المفتاح فارغًا لاستخدام بحث Parallel مجانًا (استخدام محدود). أضف مفتاحًا لاستخدام حسابك في Parallel. يستخدم بحث الصور مصادر أخرى.',
     setAiSearchKeenableHint:
       'اترك المفتاح فارغًا لاستخدام بحث Keenable مجانًا (استخدام محدود). أضف مفتاحًا لاستخدام حسابك في Keenable. يستخدم بحث الصور مصادر أخرى.',
+    setAiSearchGenSearchHint:
+      'يبحث في فهرس Gen Search الخاص بك (مثل مكتبة ويكيبيديا وأخبار غير متصلة على شبكتك المحلية). عند اختياره، يسأل بحث الويب هذا الفهرس فقط ولا يُرسل أي استعلام إلى الإنترنت؛ لا يوجد بحث عن الصور.',
+    setAiSearchGenSearchUrl: 'عنوان Gen Search',
     setAiCapImage: 'توليد الصور',
     setAiCapAnalysis: 'تحليل الصور',
     setAiCapVideo: 'تحليل الفيديو',
@@ -8312,6 +8473,7 @@ export const strings = {
     language: 'اللغة',
     closeTab: 'إغلاق علامة التبويب',
     tabList: 'كل علامات التبويب',
+    tabListCount: 'إجمالي علامات التبويب: {n}، غير المعروضة: {m}',
     appMenu: 'القائمة',
     newTab: 'علامة تبويب جديدة',
     // First-run onboarding
@@ -8459,7 +8621,13 @@ export const strings = {
     askStep3Title: 'Abrir citações',
     askStep3Desc: 'As respostas citam o arquivo de origem; clique para ir até ele',
     askCtaRecents: 'Marcar de Recentes',
-    askNoSave: 'A conversa não é salva; ela é apagada quando o app reinicia.',
+    askNoSave:
+      'As conversas são salvas localmente neste dispositivo e permanecem após reiniciar o app.',
+    askExportAll: 'Exportar todas as conversas (ZIP)',
+    askExportThread: 'Exportar a conversa "{label}" (JSON)',
+    askExportSaved: 'Exportado: {name}',
+    askExportFailed: 'Não foi possível exportar: {error}',
+    askExportNone: 'Ainda não há conversas para exportar',
     askUnknownError: 'A solicitação de IA falhou. Tente novamente.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -8736,7 +8904,7 @@ export const strings = {
     setGrpAi: 'Assistente de IA',
     setGrpFiles: 'Documentos e arquivos',
     setGrpStartup: 'Inicialização e privacidade',
-    setGrpExperimental: 'Experimental',
+    setSecVoice: 'Voz',
     setVoiceControl: 'Controle por voz',
     setVoiceControlDesc:
       'Diga ou digite um comando e o GenOffice edita o documento aberto, ou abre, lê e opera outros aplicativos por você. Quando você está conectado, sua fala e o comando são enviados ao Genspark para serem reconhecidos e executados. Ao ativar, um botão de microfone é adicionado à barra de abas.',
@@ -8844,6 +9012,8 @@ export const strings = {
     setAiThinkingDefault: 'Padrão do modelo',
     setAiApiKey: 'Chave de API',
     setAiKeyHint: 'Armazenada apenas neste dispositivo.',
+    setShowApiKey: 'Mostrar a chave de API',
+    setHideApiKey: 'Ocultar a chave de API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Deixe vazio para o endpoint oficial.',
     setAiEndpoint: 'Endpoint',
@@ -8882,6 +9052,9 @@ export const strings = {
       'Deixe a chave vazia para pesquisar gratuitamente com Parallel (uso limitado). Adicione uma chave para usar sua conta Parallel. A pesquisa de imagens usa outras fontes.',
     setAiSearchKeenableHint:
       'Deixe a chave vazia para pesquisar gratuitamente com Keenable (uso limitado). Adicione uma chave para usar sua conta Keenable. A pesquisa de imagens usa outras fontes.',
+    setAiSearchGenSearchHint:
+      'Pesquisa no seu próprio índice Gen Search (por exemplo, uma biblioteca offline da Wikipédia e de notícias na sua rede local). Quando selecionado, a pesquisa na web consulta apenas este índice e nenhuma consulta vai para a internet; não há pesquisa de imagens.',
+    setAiSearchGenSearchUrl: 'URL do Gen Search',
     setAiCapImage: 'Geração de imagens',
     setAiCapAnalysis: 'Análise de imagens',
     setAiCapVideo: 'Análise de vídeo',
@@ -8911,6 +9084,7 @@ export const strings = {
     language: 'Idioma',
     closeTab: 'Fechar guia',
     tabList: 'Todas as guias',
+    tabListCount: '{n} guias, {m} fora da barra',
     appMenu: 'Menu',
     newTab: 'Nova guia',
     // First-run onboarding
@@ -9060,7 +9234,13 @@ export const strings = {
     askStep3Title: 'Apri le citazioni',
     askStep3Desc: 'Le risposte citano il file di origine; fai clic per aprirlo',
     askCtaRecents: 'Stella da Recenti',
-    askNoSave: 'La conversazione non viene salvata; si cancella al riavvio dell’app.',
+    askNoSave:
+      'Le conversazioni vengono salvate localmente su questo dispositivo e restano dopo il riavvio dell’app.',
+    askExportAll: 'Esporta tutte le conversazioni (ZIP)',
+    askExportThread: 'Esporta la conversazione «{label}» (JSON)',
+    askExportSaved: 'Esportato: {name}',
+    askExportFailed: 'Esportazione non riuscita: {error}',
+    askExportNone: 'Non ci sono ancora conversazioni da esportare',
     askUnknownError: 'La richiesta IA non è riuscita. Riprova.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -9337,7 +9517,7 @@ export const strings = {
     setGrpAi: 'Assistente IA',
     setGrpFiles: 'Documenti e file',
     setGrpStartup: 'Avvio e privacy',
-    setGrpExperimental: 'Sperimentale',
+    setSecVoice: 'Voce',
     setVoiceControl: 'Controllo vocale',
     setVoiceControlDesc:
       'Pronuncia o digita un comando e GenOffice modifica il documento aperto, oppure apre, legge e usa altre applicazioni al posto tuo. Quando hai effettuato l’accesso, la tua voce e il comando vengono inviati a Genspark per essere riconosciuti ed eseguiti. L’attivazione aggiunge un pulsante del microfono alla barra delle schede.',
@@ -9445,6 +9625,8 @@ export const strings = {
     setAiThinkingDefault: 'Predefinito del modello',
     setAiApiKey: 'Chiave API',
     setAiKeyHint: 'Salvata solo su questo dispositivo.',
+    setShowApiKey: 'Mostra la chiave API',
+    setHideApiKey: 'Nascondi la chiave API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: "Lascia vuoto per l'endpoint ufficiale.",
     setAiEndpoint: 'Endpoint',
@@ -9483,6 +9665,9 @@ export const strings = {
       'Lascia la chiave vuota per la ricerca Parallel gratuita (uso limitato). Aggiungi una chiave per usare il tuo account Parallel. Le immagini vengono cercate in altre fonti.',
     setAiSearchKeenableHint:
       'Lascia la chiave vuota per la ricerca Keenable gratuita (uso limitato). Aggiungi una chiave per usare il tuo account Keenable. Le immagini vengono cercate in altre fonti.',
+    setAiSearchGenSearchHint:
+      'Cerca nel tuo indice Gen Search (ad esempio una raccolta offline di Wikipedia e notizie sulla rete locale). Se selezionato, la ricerca web interroga solo questo indice e nessuna query esce su Internet; la ricerca di immagini non è disponibile.',
+    setAiSearchGenSearchUrl: 'URL di Gen Search',
     setAiCapImage: 'Generazione di immagini',
     setAiCapAnalysis: 'Analisi di immagini',
     setAiCapVideo: 'Analisi video',
@@ -9512,6 +9697,7 @@ export const strings = {
     language: 'Lingua',
     closeTab: 'Chiudi scheda',
     tabList: 'Tutte le schede',
+    tabListCount: '{n} schede, {m} fuori dalla barra',
     appMenu: 'Menu',
     newTab: 'Nuova scheda',
     // First-run onboarding
@@ -9660,7 +9846,13 @@ export const strings = {
     askStep3Title: 'Otwórz przypisy',
     askStep3Desc: 'Odpowiedzi podają plik źródłowy; kliknij, aby go otworzyć',
     askCtaRecents: 'Oznacz z Ostatnich',
-    askNoSave: 'Rozmowa nie jest zapisywana; znika po ponownym uruchomieniu aplikacji.',
+    askNoSave:
+      'Rozmowy są zapisywane lokalnie na tym urządzeniu i pozostają po ponownym uruchomieniu aplikacji.',
+    askExportAll: 'Eksportuj wszystkie rozmowy (ZIP)',
+    askExportThread: 'Eksportuj rozmowę „{label}” (JSON)',
+    askExportSaved: 'Wyeksportowano: {name}',
+    askExportFailed: 'Nie udało się wyeksportować: {error}',
+    askExportNone: 'Nie ma jeszcze rozmów do wyeksportowania',
     askUnknownError: 'Żądanie AI nie powiodło się. Spróbuj ponownie.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -9936,7 +10128,7 @@ export const strings = {
     setGrpAi: 'Asystent AI',
     setGrpFiles: 'Dokumenty i pliki',
     setGrpStartup: 'Uruchamianie i prywatność',
-    setGrpExperimental: 'Eksperymentalne',
+    setSecVoice: 'Głos',
     setVoiceControl: 'Sterowanie głosem',
     setVoiceControlDesc:
       'Wypowiedz lub wpisz polecenie, a GenOffice edytuje otwarty dokument albo otwiera, odczytuje i obsługuje za Ciebie inne aplikacje. Gdy jesteś zalogowany, Twoja mowa i polecenie są wysyłane do Genspark w celu rozpoznania i wykonania. Włączenie dodaje przycisk mikrofonu do paska kart.',
@@ -10042,6 +10234,8 @@ export const strings = {
     setAiThinkingDefault: 'Domyślny modelu',
     setAiApiKey: 'Klucz API',
     setAiKeyHint: 'Przechowywany tylko na tym urządzeniu.',
+    setShowApiKey: 'Pokaż klucz API',
+    setHideApiKey: 'Ukryj klucz API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Pozostaw puste, aby użyć oficjalnego punktu końcowego.',
     setAiEndpoint: 'Punkt końcowy',
@@ -10081,6 +10275,9 @@ export const strings = {
       'Pozostaw klucz pusty, aby bezpłatnie korzystać z wyszukiwania Parallel (z limitami). Dodaj klucz, aby używać swojego konta Parallel. Obrazy są wyszukiwane w innych źródłach.',
     setAiSearchKeenableHint:
       'Pozostaw klucz pusty, aby bezpłatnie korzystać z wyszukiwania Keenable (z limitami). Dodaj klucz, aby używać swojego konta Keenable. Obrazy są wyszukiwane w innych źródłach.',
+    setAiSearchGenSearchHint:
+      'Przeszukuje Twój własny indeks Gen Search (na przykład offline’ową Wikipedię i bazę wiadomości w sieci LAN). Po jego wybraniu wyszukiwanie w sieci pyta tylko ten indeks i żadne zapytanie nie trafia do internetu; brak wyszukiwania obrazów.',
+    setAiSearchGenSearchUrl: 'Adres URL Gen Search',
     setAiCapImage: 'Generowanie obrazów',
     setAiCapAnalysis: 'Analiza obrazów',
     setAiCapVideo: 'Analiza wideo',
@@ -10110,6 +10307,7 @@ export const strings = {
     language: 'Język',
     closeTab: 'Zamknij kartę',
     tabList: 'Wszystkie karty',
+    tabListCount: 'Karty: {n}, niewidoczne: {m}',
     appMenu: 'Menu',
     newTab: 'Nowa karta',
     // First-run onboarding
@@ -10257,7 +10455,13 @@ export const strings = {
     askStep3Title: 'Otevírejte odkazy',
     askStep3Desc: 'Odpovědi uvádějí zdrojový soubor; kliknutím na něj přejdete',
     askCtaRecents: 'Označit z Nedávných',
-    askNoSave: 'Konverzace se neukládá; po restartu aplikace se vymaže.',
+    askNoSave:
+      'Konverzace se ukládají místně na tomto zařízení a zůstávají i po restartu aplikace.',
+    askExportAll: 'Exportovat všechny konverzace (ZIP)',
+    askExportThread: 'Exportovat konverzaci „{label}“ (JSON)',
+    askExportSaved: 'Exportováno: {name}',
+    askExportFailed: 'Export se nezdařil: {error}',
+    askExportNone: 'Zatím nejsou žádné konverzace k exportu',
     askUnknownError: 'Požadavek na AI selhal. Zkuste to znovu.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -10466,7 +10670,7 @@ export const strings = {
     setGrpAi: 'AI asistent',
     setGrpFiles: 'Dokumenty a soubory',
     setGrpStartup: 'Spouštění a soukromí',
-    setGrpExperimental: 'Experimentální',
+    setSecVoice: 'Hlas',
     setVoiceControl: 'Hlasové ovládání',
     setVoiceControlDesc:
       'Vyslovte nebo napište příkaz a GenOffice upraví otevřený dokument, nebo za vás otevře, přečte a ovládá jiné aplikace. Když jste přihlášeni, vaše řeč a příkaz se odesílají do služby Genspark k rozpoznání a provedení. Zapnutím se na panel karet přidá tlačítko mikrofonu.',
@@ -10572,6 +10776,8 @@ export const strings = {
     setAiThinkingDefault: 'Výchozí pro model',
     setAiApiKey: 'Klíč API',
     setAiKeyHint: 'Ukládá se pouze na tomto zařízení.',
+    setShowApiKey: 'Zobrazit klíč API',
+    setHideApiKey: 'Skrýt klíč API',
     setAiBaseUrl: 'Základní URL',
     setAiBaseUrlHint: 'Pro oficiální koncový bod ponechte prázdné.',
     setAiEndpoint: 'Koncový bod',
@@ -10611,6 +10817,9 @@ export const strings = {
       'Nechte klíč prázdný pro bezplatné vyhledávání Parallel (omezené použití). Zadejte klíč pro použití svého účtu Parallel. Obrázky se vyhledávají v jiných zdrojích.',
     setAiSearchKeenableHint:
       'Nechte klíč prázdný pro bezplatné vyhledávání Keenable (omezené použití). Zadejte klíč pro použití svého účtu Keenable. Obrázky se vyhledávají v jiných zdrojích.',
+    setAiSearchGenSearchHint:
+      'Prohledává váš vlastní index Gen Search (například offline Wikipedii a zprávy v místní síti). Když je vybraný, webové vyhledávání se ptá jen tohoto indexu a žádný dotaz neodchází do internetu; vyhledávání obrázků není k dispozici.',
+    setAiSearchGenSearchUrl: 'URL Gen Search',
     setAiCapImage: 'Generování obrázků',
     setAiCapAnalysis: 'Analýza obrázků',
     setAiCapVideo: 'Analýza videí',
@@ -10640,6 +10849,7 @@ export const strings = {
     language: 'Jazyk',
     closeTab: 'Zavřít kartu',
     tabList: 'Všechny karty',
+    tabListCount: 'Karty: {n}, nezobrazené: {m}',
     appMenu: 'Nabídka',
     newTab: 'Nová karta',
     // First-run onboarding
@@ -10850,7 +11060,13 @@ export const strings = {
     askStep3Title: 'Open verwijzingen',
     askStep3Desc: 'Antwoorden noemen het bronbestand; klik om erheen te gaan',
     askCtaRecents: 'Sterren vanuit Onlangs',
-    askNoSave: 'Het gesprek wordt niet opgeslagen; het wordt gewist bij herstart van de app.',
+    askNoSave:
+      'Gesprekken worden lokaal op dit apparaat opgeslagen en blijven bewaard na een herstart van de app.',
+    askExportAll: 'Alle gesprekken exporteren (ZIP)',
+    askExportThread: 'Gesprek „{label}” exporteren (JSON)',
+    askExportSaved: 'Geëxporteerd: {name}',
+    askExportFailed: 'Exporteren mislukt: {error}',
+    askExportNone: 'Nog geen gesprekken om te exporteren',
     askUnknownError: 'De AI-aanvraag is mislukt. Probeer het opnieuw.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -11125,7 +11341,7 @@ export const strings = {
     setGrpAi: 'AI-assistent',
     setGrpFiles: 'Documenten en bestanden',
     setGrpStartup: 'Opstarten en privacy',
-    setGrpExperimental: 'Experimenteel',
+    setSecVoice: 'Stem',
     setVoiceControl: 'Spraakbesturing',
     setVoiceControlDesc:
       'Spreek of typ een opdracht en GenOffice bewerkt het geopende document, of opent, leest en bedient andere apps voor u. Wanneer u bent aangemeld, gaan uw spraak en de opdracht naar Genspark om te worden herkend en uitgevoerd. Als u dit inschakelt, verschijnt er een microfoonknop in de tabbladbalk.',
@@ -11232,6 +11448,8 @@ export const strings = {
     setAiThinkingDefault: 'Modelstandaard',
     setAiApiKey: 'API-sleutel',
     setAiKeyHint: 'Alleen op dit apparaat opgeslagen.',
+    setShowApiKey: 'API-sleutel tonen',
+    setHideApiKey: 'API-sleutel verbergen',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Leeg laten voor het officiële eindpunt.',
     setAiEndpoint: 'Eindpunt',
@@ -11270,6 +11488,9 @@ export const strings = {
       'Laat de sleutel leeg voor gratis zoeken met Parallel (beperkt gebruik). Voeg een sleutel toe om je Parallel-account te gebruiken. Afbeeldingen komen uit andere bronnen.',
     setAiSearchKeenableHint:
       'Laat de sleutel leeg voor gratis zoeken met Keenable (beperkt gebruik). Voeg een sleutel toe om je Keenable-account te gebruiken. Afbeeldingen komen uit andere bronnen.',
+    setAiSearchGenSearchHint:
+      'Doorzoekt je eigen Gen Search-index (bijvoorbeeld een offline Wikipedia- en nieuwsverzameling op je lokale netwerk). Als deze is gekozen, vraagt webzoeken alleen deze index en gaat er geen zoekopdracht naar internet; afbeeldingen zoeken is niet beschikbaar.',
+    setAiSearchGenSearchUrl: 'Gen Search-URL',
     setAiCapImage: 'Afbeeldingen genereren',
     setAiCapAnalysis: 'Afbeeldingsanalyse',
     setAiCapVideo: 'Video-analyse',
@@ -11299,6 +11520,7 @@ export const strings = {
     language: 'Taal',
     closeTab: 'Tabblad sluiten',
     tabList: 'Alle tabbladen',
+    tabListCount: '{n} tabbladen, {m} niet zichtbaar',
     appMenu: 'Menu',
     newTab: 'Nieuw tabblad',
     // First-run onboarding
@@ -11447,7 +11669,13 @@ export const strings = {
     askStep3Title: 'Buka petikan',
     askStep3Desc: 'Jawaban menyatakan fail sumber; klik untuk terus ke sana',
     askCtaRecents: 'Tandakan dari Terkini',
-    askNoSave: 'Perbualan tidak disimpan; ia dikosongkan apabila aplikasi dimulakan semula.',
+    askNoSave:
+      'Perbualan disimpan secara setempat pada peranti ini dan kekal selepas aplikasi dimulakan semula.',
+    askExportAll: 'Eksport semua perbualan (ZIP)',
+    askExportThread: 'Eksport perbualan "{label}" (JSON)',
+    askExportSaved: 'Dieksport: {name}',
+    askExportFailed: 'Gagal mengeksport: {error}',
+    askExportNone: 'Belum ada perbualan untuk dieksport',
     askUnknownError: 'Permintaan AI gagal. Cuba lagi.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -11723,7 +11951,7 @@ export const strings = {
     setGrpAi: 'Pembantu AI',
     setGrpFiles: 'Dokumen & fail',
     setGrpStartup: 'Permulaan & privasi',
-    setGrpExperimental: 'Percubaan',
+    setSecVoice: 'Suara',
     setVoiceControl: 'Kawalan suara',
     setVoiceControlDesc:
       'Sebut atau taip satu arahan dan GenOffice akan mengedit dokumen yang terbuka, atau membuka, membaca dan mengendalikan aplikasi lain untuk anda. Apabila anda telah log masuk, pertuturan dan arahan anda dihantar ke Genspark untuk dicam dan dilaksanakan. Menghidupkannya menambah butang mikrofon pada bar tab.',
@@ -11831,6 +12059,8 @@ export const strings = {
     setAiThinkingDefault: 'Lalai model',
     setAiApiKey: 'Kunci API',
     setAiKeyHint: 'Disimpan pada peranti ini sahaja.',
+    setShowApiKey: 'Tunjukkan kunci API',
+    setHideApiKey: 'Sembunyikan kunci API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'Biarkan kosong untuk endpoint rasmi.',
     setAiEndpoint: 'Titik akhir',
@@ -11870,6 +12100,9 @@ export const strings = {
       'Biarkan kunci kosong untuk carian Parallel percuma (penggunaan terhad). Tambah kunci untuk menggunakan akaun Parallel anda. Carian imej menggunakan sumber lain.',
     setAiSearchKeenableHint:
       'Biarkan kunci kosong untuk carian Keenable percuma (penggunaan terhad). Tambah kunci untuk menggunakan akaun Keenable anda. Carian imej menggunakan sumber lain.',
+    setAiSearchGenSearchHint:
+      'Mencari dalam indeks Gen Search anda sendiri (contohnya pustaka Wikipedia dan berita luar talian dalam LAN). Apabila dipilih, carian web hanya bertanya indeks ini dan tiada pertanyaan dihantar ke internet; tiada carian imej.',
+    setAiSearchGenSearchUrl: 'URL Gen Search',
     setAiCapImage: 'Penjanaan imej',
     setAiCapAnalysis: 'Analisis imej',
     setAiCapVideo: 'Analisis video',
@@ -11899,6 +12132,7 @@ export const strings = {
     language: 'Bahasa',
     closeTab: 'Tutup tab',
     tabList: 'Semua tab',
+    tabListCount: '{n} tab, {m} tidak dipaparkan',
     appMenu: 'Menu',
     newTab: 'Tab baharu',
     // First-run onboarding
@@ -12045,7 +12279,12 @@ export const strings = {
     askStep3Title: 'פתחו ציטוטים',
     askStep3Desc: 'התשובות מציינות את קובץ המקור; לחצו כדי לדלג אליו',
     askCtaRecents: 'סימון מ״אחרונים״',
-    askNoSave: 'השיחה אינה נשמרת; היא מתנקה כשהאפליקציה מופעלת מחדש.',
+    askNoSave: 'השיחות נשמרות באופן מקומי במכשיר הזה ונשארות גם לאחר הפעלת האפליקציה מחדש.',
+    askExportAll: 'ייצא את כל השיחות (ZIP)',
+    askExportThread: 'ייצא את השיחה "{label}" (JSON)',
+    askExportSaved: 'הייצוא הושלם: {name}',
+    askExportFailed: 'הייצוא נכשל: {error}',
+    askExportNone: 'אין עדיין שיחות לייצוא',
     askUnknownError: 'בקשת ה-AI נכשלה. נסה שוב.',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -12314,7 +12553,7 @@ export const strings = {
     setGrpAi: 'עוזר בינה מלאכותית',
     setGrpFiles: 'מסמכים וקבצים',
     setGrpStartup: 'הפעלה ופרטיות',
-    setGrpExperimental: 'ניסיוני',
+    setSecVoice: 'קול',
     setVoiceControl: 'שליטה קולית',
     setVoiceControlDesc:
       'אמרו או הקלידו פקודה ו-GenOffice יערוך את המסמך הפתוח, או יפתח, יקרא ויפעיל עבורכם יישומים אחרים. כשאתם מחוברים, הדיבור והפקודה נשלחים ל-Genspark לצורך זיהוי וביצוע. הפעלת האפשרות מוסיפה לחצן מיקרופון לסרגל הלשוניות.',
@@ -12417,6 +12656,8 @@ export const strings = {
     setAiThinkingDefault: 'ברירת מחדל של המודל',
     setAiApiKey: 'מפתח API',
     setAiKeyHint: 'נשמר רק במכשיר זה.',
+    setShowApiKey: 'הצגת מפתח API',
+    setHideApiKey: 'הסתרת מפתח API',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'השאר ריק לנקודת הקצה הרשמית.',
     setAiEndpoint: 'נקודת קצה',
@@ -12453,6 +12694,9 @@ export const strings = {
       'השאירו את המפתח ריק לחיפוש Parallel בחינם (שימוש מוגבל). הוסיפו מפתח כדי להשתמש בחשבון Parallel שלכם. חיפוש תמונות משתמש במקורות אחרים.',
     setAiSearchKeenableHint:
       'השאירו את המפתח ריק לחיפוש Keenable בחינם (שימוש מוגבל). הוסיפו מפתח כדי להשתמש בחשבון Keenable שלכם. חיפוש תמונות משתמש במקורות אחרים.',
+    setAiSearchGenSearchHint:
+      'מחפש באינדקס Gen Search משלך (למשל ספריית ויקיפדיה וחדשות לא מקוונת ברשת המקומית). כשהוא נבחר, חיפוש הרשת פונה רק לאינדקס הזה ושום שאילתה לא יוצאת לאינטרנט; אין חיפוש תמונות.',
+    setAiSearchGenSearchUrl: 'כתובת Gen Search',
     setAiCapImage: 'יצירת תמונות',
     setAiCapAnalysis: 'ניתוח תמונות',
     setAiCapVideo: 'ניתוח וידאו',
@@ -12481,6 +12725,7 @@ export const strings = {
     language: 'שפה',
     closeTab: 'סגירת כרטיסייה',
     tabList: 'כל הכרטיסיות',
+    tabListCount: 'סה״כ כרטיסיות: {n}, לא מוצגות: {m}',
     appMenu: 'תפריט',
     newTab: 'כרטיסייה חדשה',
     // First-run onboarding
@@ -12625,7 +12870,13 @@ export const strings = {
     askStep3Title: 'उद्धरण खोलें',
     askStep3Desc: 'उत्तर स्रोत फ़ाइल बताते हैं; वहाँ जाने के लिए क्लिक करें',
     askCtaRecents: 'हाल की फ़ाइलों को तारांकित करें',
-    askNoSave: 'बातचीत सहेजी नहीं जाती; ऐप पुनः आरंभ होने पर साफ़ हो जाती है।',
+    askNoSave:
+      'बातचीत इस डिवाइस पर स्थानीय रूप से सहेजी जाती है और ऐप पुनः आरंभ होने पर भी बनी रहती है।',
+    askExportAll: 'सभी बातचीत निर्यात करें (ZIP)',
+    askExportThread: 'बातचीत "{label}" निर्यात करें (JSON)',
+    askExportSaved: 'निर्यात किया गया: {name}',
+    askExportFailed: 'निर्यात नहीं कर सका: {error}',
+    askExportNone: 'अभी निर्यात करने के लिए कोई बातचीत नहीं है',
     askUnknownError: 'AI अनुरोध विफल रहा। फिर से प्रयास करें।',
     navCloud: 'Genspark Projects',
     cloudSubtitle:
@@ -12900,7 +13151,7 @@ export const strings = {
     setGrpAi: 'AI सहायक',
     setGrpFiles: 'दस्तावेज़ और फ़ाइलें',
     setGrpStartup: 'स्टार्टअप और गोपनीयता',
-    setGrpExperimental: 'प्रायोगिक',
+    setSecVoice: 'आवाज़',
     setVoiceControl: 'वॉइस कंट्रोल',
     setVoiceControlDesc:
       'कोई कमांड बोलें या टाइप करें और GenOffice खुले दस्तावेज़ को संपादित कर देगा, या आपके लिए दूसरे ऐप खोलेगा, पढ़ेगा और चलाएगा। साइन इन होने पर आपकी आवाज़ और कमांड पहचान और अमल के लिए Genspark को भेजे जाते हैं। इसे चालू करने पर टैब बार में एक माइक्रोफ़ोन बटन जुड़ जाता है।',
@@ -13005,6 +13256,8 @@ export const strings = {
     setAiThinkingDefault: 'मॉडल डिफ़ॉल्ट',
     setAiApiKey: 'API कुंजी',
     setAiKeyHint: 'केवल इसी डिवाइस पर संग्रहीत।',
+    setShowApiKey: 'API कुंजी दिखाएँ',
+    setHideApiKey: 'API कुंजी छिपाएँ',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: 'आधिकारिक एंडपॉइंट के लिए खाली छोड़ें।',
     setAiEndpoint: 'एंडपॉइंट',
@@ -13043,6 +13296,9 @@ export const strings = {
       'मुफ़्त Parallel खोज के लिए कुंजी खाली छोड़ें (सीमित उपयोग)। अपने Parallel खाते का उपयोग करने के लिए कुंजी जोड़ें। इमेज खोज अन्य स्रोतों का उपयोग करती है।',
     setAiSearchKeenableHint:
       'मुफ़्त Keenable खोज के लिए कुंजी खाली छोड़ें (सीमित उपयोग)। अपने Keenable खाते का उपयोग करने के लिए कुंजी जोड़ें। इमेज खोज अन्य स्रोतों का उपयोग करती है।',
+    setAiSearchGenSearchHint:
+      'आपके अपने Gen Search इंडेक्स में खोजता है (जैसे LAN पर ऑफ़लाइन Wikipedia और समाचार संग्रह)। इसे चुनने पर वेब खोज केवल इसी इंडेक्स से पूछती है और कोई भी क्वेरी इंटरनेट पर नहीं जाती; इमेज खोज उपलब्ध नहीं है।',
+    setAiSearchGenSearchUrl: 'Gen Search URL',
     setAiCapImage: 'इमेज जनरेशन',
     setAiCapAnalysis: 'इमेज विश्लेषण',
     setAiCapVideo: 'वीडियो विश्लेषण',
@@ -13072,6 +13328,7 @@ export const strings = {
     language: 'भाषा',
     closeTab: 'टैब बंद करें',
     tabList: 'सभी टैब',
+    tabListCount: 'कुल {n} टैब, {m} नहीं दिख रहे',
     appMenu: 'मेनू',
     newTab: 'नया टैब',
     // First-run onboarding
@@ -13215,7 +13472,12 @@ export const strings = {
     askStep3Title: '點擊引用',
     askStep3Desc: '回答標註來源檔案,點引用直接跳過去',
     askCtaRecents: '去最近檔案收藏',
-    askNoSave: '對話不會保存,重啟應用程式後清空。',
+    askNoSave: '對話會保存在本機，重啟應用程式後仍會保留。',
+    askExportAll: '匯出所有對話（ZIP）',
+    askExportThread: '匯出對話「{label}」（JSON）',
+    askExportSaved: '已匯出:{name}',
+    askExportFailed: '匯出失敗：{error}',
+    askExportNone: '目前沒有可匯出的對話',
     askUnknownError: 'AI 請求失敗,請重試。',
     navCloud: 'Genspark Projects',
     cloudSubtitle: '在網頁端用 Genspark AI 建立的專案。編輯在瀏覽器中繼續——點擊任意專案即可開啟。',
@@ -13479,7 +13741,7 @@ export const strings = {
     setGrpAi: 'AI 助理',
     setGrpFiles: '文件與檔案',
     setGrpStartup: '啟動與隱私',
-    setGrpExperimental: '實驗性功能',
+    setSecVoice: '語音',
     setVoiceControl: '語音控制',
     setVoiceControlDesc:
       '說出或輸入指令，GenOffice 就會編輯目前開啟的文件，也可以替你開啟、讀取和操作其他應用程式。登入後，你的語音和指令會傳送到 Genspark 進行辨識和執行。開啟後，分頁列會出現一個麥克風按鈕。',
@@ -13579,6 +13841,8 @@ export const strings = {
     setAiThinkingDefault: '跟隨模型預設',
     setAiApiKey: 'API Key',
     setAiKeyHint: '金鑰僅儲存在本機。',
+    setShowApiKey: '顯示 API Key',
+    setHideApiKey: '隱藏 API Key',
     setAiBaseUrl: 'Base URL',
     setAiBaseUrlHint: '留空使用官方端點。',
     setAiEndpoint: '端點',
@@ -13615,6 +13879,9 @@ export const strings = {
       '留空 API key 即可免費使用 Parallel 搜尋（用量有限）。填寫 key 可使用你的 Parallel 帳戶。圖片搜尋使用其他來源。',
     setAiSearchKeenableHint:
       '留空 API key 即可免費使用 Keenable 搜尋（用量有限）。填寫 key 可使用你的 Keenable 帳戶。圖片搜尋使用其他來源。',
+    setAiSearchGenSearchHint:
+      '連接你自己部署的 Gen Search 本機索引（例如區域網路裡的離線 Wikipedia 與新聞庫）。選擇後網頁搜尋只查詢本機索引，查詢詞不會送到網際網路；沒有圖片搜尋。',
+    setAiSearchGenSearchUrl: 'Gen Search 位址',
     setAiCapImage: '生圖',
     setAiCapAnalysis: '圖片解析',
     setAiCapVideo: '影片解析',
@@ -13642,6 +13909,7 @@ export const strings = {
     language: '語言',
     closeTab: '關閉分頁',
     tabList: '全部分頁',
+    tabListCount: '共 {n} 個分頁，{m} 個未顯示',
     appMenu: '選單',
     newTab: '新分頁',
     // First-run onboarding

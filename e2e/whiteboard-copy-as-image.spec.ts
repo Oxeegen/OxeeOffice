@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { blankBoard } from '../apps/whiteboard/src/shared/board'
+import { onePage } from '../apps/whiteboard/tests/one-page'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('the selected objects are copied as a picture of just those objects', async () => {
@@ -21,10 +21,7 @@ test('the selected objects are copied as a picture of just those objects', async
   })
   await writeFile(
     source,
-    JSON.stringify({
-      ...blankBoard('picture'),
-      shapes: [box('a', 100, '#ff0000'), box('b', 600, '#00ff00')],
-    }),
+    JSON.stringify(onePage([box('a', 100, '#ff0000'), box('b', 600, '#00ff00')], 'picture')),
   )
   const launched = await launchShell({
     onboardingSeen: true,
@@ -51,7 +48,7 @@ test('the selected objects are copied as a picture of just those objects', async
       })
 
     // with nothing selected the export covers the board, and cannot be narrowed
-    await board.locator('button[aria-label="Export board"]').click()
+    await board.locator('button[aria-label="Export"]').click()
     const only = board.getByRole('checkbox', { name: 'Selected objects only' })
     await expect(only).toBeDisabled()
     await board.keyboard.press('Escape')
@@ -73,7 +70,7 @@ test('the selected objects are copied as a picture of just those objects', async
         .toEqual({ width: 464, height: 364, fill: 'red' })
     }).toPass()
 
-    await board.locator('button[aria-label="Export board"]').click()
+    await board.locator('button[aria-label="Export"]').click()
     await expect(only).toBeEnabled()
     await expect(only).not.toBeChecked()
     await only.check()

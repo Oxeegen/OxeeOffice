@@ -19,11 +19,26 @@ describe('localizeSaveError', () => {
       'Only pie and doughnut charts support explosion.',
       'Converting a scatter is not supported.',
       'Replacing series on a pie is not supported.',
+      "The insert would push A1048576 off the end of the sheet, and that cell isn't blank. Undo the insert to save.",
     ]
     for (const message of localized) {
       const mapped = localizeSaveError(message)
       expect(mapped, message).not.toBeNull()
       expect(mapped, message).not.toBe(message)
+    }
+  })
+
+  it('says what to do next when the file or its folder refuses the write', () => {
+    for (const message of [
+      'Permission denied (os error 13)',
+      'Read-only file system (os error 30)',
+      "EACCES: permission denied, open '/a/book.xlsx.1f2e.tmp'",
+      "EPERM: operation not permitted, open '/a/book.xlsx'",
+    ]) {
+      const mapped = localizeSaveError(message)
+      expect(mapped, message).not.toBeNull()
+      expect(mapped, message).not.toContain('book.xlsx')
+      expect(mapped, message).not.toContain('os error')
     }
   })
 

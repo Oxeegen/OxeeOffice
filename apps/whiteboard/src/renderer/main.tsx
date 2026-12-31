@@ -3,9 +3,13 @@ import { applyAiPanelPrefs, installDialogDrag, installScreenTips } from '@genoff
 import { createRoot } from 'react-dom/client'
 import type { DocTheme, Theme, WhiteboardApi } from '../shared/api'
 import { App } from './App'
+import { pageSheets } from './page-picture'
 import { LocaleProvider, applyDocumentLang, translateFor } from './i18n/locale'
 import '@genoffice/ui/screentip.css'
+import '@genoffice/ui/dropdown.css'
+import '@genoffice/ui/dialog-base.css'
 import './styles.css'
+import '@genoffice/ui/dialog.css'
 
 installScreenTips()
 installDialogDrag()
@@ -31,7 +35,22 @@ const api = window.whiteboard
 if (api) {
   void api
     .load()
-    .then(async (initial) => {
+    .then(async (loaded) => {
+      if (loaded.headless) {
+        try {
+          await document.fonts.ready
+          api.headlessDrawn({ sheets: pageSheets(loaded.board) })
+        } catch (error) {
+          api.headlessDrawn({ error: error instanceof Error ? error.message : String(error) })
+        }
+        return
+      }
+      let initial = loaded
+      if (loaded.metafiles?.length) {
+        const { drawMetafiles } = await import('./import/metafile-pictures')
+        const drawn = await drawMetafiles(loaded.metafiles).catch(() => [])
+        initial = { ...loaded, ...(await api.drawnPictures(drawn).catch(() => ({}))) }
+      }
       if (api.ai) {
         await api.ai.getPanelPrefs().then(applyAiPanelPrefs, () => {})
         api.ai.onPanelPrefsChanged(applyAiPanelPrefs)

@@ -1,15 +1,38 @@
+import { Dropdown } from '@genoffice/ui'
 import type { ReactNode } from 'react'
-import type { Shape } from '../shared/board'
+import { ARROW_HEADS, type LineEnd, type Shape } from '../shared/board'
 import { FL_STACK, Icon, type IconName } from './icons'
+import { colorName } from './color-names'
 import { useI18n } from './i18n/locale'
+import { linePicture, type LinePictures } from './line-pictures'
+import { fontOf } from './ShapeView'
 import { styleOf, styleScope, type StylePatch, type StyleScope } from './style'
+import { fontChoices, useSystemFonts } from './system-fonts'
 
 const SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64]
 const WIDTHS = [0.5, 1, 2, 3, 4, 6, 8, 12]
 const OPACITIES = [1, 0.8, 0.6, 0.4, 0.2]
 const DASHES = { solid: '────', dash: '— — —', dot: '· · · · ·', dashDot: '— · — ·' }
-const ENDS = { none: '──', end: '─→', both: '←→' }
-const HEADS = { open: '→', triangle: '▶', oval: '●', diamond: '◆' }
+// what an end of a line shows, as its option says it where the pictures are not drawn
+const LINE_ENDS: Record<LineEnd, string> = {
+  none: '──',
+  open: '→',
+  triangle: '▶',
+  oval: '●',
+  diamond: '◆',
+  hollowTriangle: '▷',
+  hollowDiamond: '◇',
+  hollowOval: '○',
+  bar: '┤',
+  cross: '✕',
+  one: '┼',
+  onlyOne: '╫',
+  many: '⋲',
+  zeroOrOne: '○┼',
+  oneOrMany: '┼⋲',
+  zeroOrMany: '○⋲',
+}
+const LINE_END_ORDER: readonly LineEnd[] = ['none', 'open', ...ARROW_HEADS]
 /** The look of a line jump, drawn over a crossing, for its menus. */
 export const JUMP_GLYPHS = { arc: '──⌒──', gap: '── ──', square: '──⊓──', sharp: '──∧──' }
 
@@ -23,7 +46,8 @@ export function StylePanel({
   colors: readonly string[]
   apply(patch: StylePatch): void
 }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  const system = useSystemFonts()
   const open = shapes.filter((shape) => !shape.locked)
   const scopes = open.map(styleScope)
   const first = (part: keyof StyleScope) => {
@@ -33,11 +57,13 @@ export function StylePanel({
   const text = first('text')
   const size = first('size')
   const side = first('align')
+  const stand = first('valign')
   const outline = first('outline')
   const width = first('width')
   const dash = first('dash')
   const fill = first('fill')
   const arrow = first('arrow')
+  const avoid = first('avoid')
 
   const toggle = (icon: IconName, label: string, pressed: boolean, patch: StylePatch) => (
     <button
@@ -67,8 +93,8 @@ export function StylePanel({
             type="button"
             key={color}
             style={{ backgroundColor: color }}
-            title={color}
-            aria-label={`${label} ${color}`}
+            title={colorName(t, color)}
+            aria-label={`${label} ${colorName(t, color)}`}
             aria-pressed={now.toLowerCase() === color}
             onClick={() => apply(pick(color))}
           />
@@ -83,31 +109,27 @@ export function StylePanel({
     values: readonly Value[],
     show: (value: Value) => string,
     pick: (value: Value) => StylePatch,
-    /** the options drawn as small pictures (styles.css `.wb-pic-<name>`); their text stays the accessible name */
-    picture?: 'dash' | 'ends' | 'head' | 'jump',
+    /** the options drawn as small pictures; their text stays the accessible name */
+    picture?: LinePictures,
   ) => (
     <label className="setting-row">
       {label}
-      <SelectFrame picture={picture} value={now}>
-        <select
-          value={now === undefined ? '' : String(now)}
-          onChange={(event) => {
-            const value = values.find((item) => String(item) === event.target.value)
-            if (value !== undefined) apply(pick(value))
-          }}
-        >
-          {now === undefined ? (
-            <option value="" />
-          ) : (
-            !values.includes(now) && <option value={String(now)}>{show(now)}</option>
-          )}
-          {values.map((value) => (
-            <option key={value} value={String(value)}>
-              {show(value)}
-            </option>
-          ))}
-        </select>
-      </SelectFrame>
+      <Dropdown
+        typeToPick
+        ariaLabel={label}
+        value={now === undefined ? '' : String(now)}
+        options={[...(now === undefined || values.includes(now) ? [] : [now]), ...values].map(
+          (value) => ({
+            value: String(value),
+            label: show(value),
+            render: picture && linePicture(picture, String(value)),
+          }),
+        )}
+        onPick={(picked) => {
+          const value = values.find((item) => String(item) === picked)
+          if (value !== undefined) apply(pick(value))
+        }}
+      />
     </label>
   )
   const keys = <Key extends string>(table: Record<Key, string>) => Object.keys(table) as Key[]
@@ -115,12 +137,32 @@ export function StylePanel({
 
   return (
     <>
+      {text && (
+        <label className="setting-row">
+          {t('fontFamily')}
+          <Dropdown
+            ariaLabel={t('fontFamily')}
+            searchPlaceholder={t('fontSearch')}
+            value={text.font}
+            options={[
+              { value: '', label: t('fontDefault') },
+              ...fontChoices(lang, system, text.font).map((font) => ({
+                value: font,
+                label: font,
+                render: <span style={{ fontFamily: fontOf(font) }}>{font}</span>,
+              })),
+            ]}
+            onPick={(font) => apply({ font })}
+          />
+        </label>
+      )}
       {size && choice(t('fontSize'), size.fontSize, SIZES, number, (fontSize) => ({ fontSize }))}
       {text && (
         <div className="style-row">
           <span className="style-buttons">
             {toggle('bold', t('bold'), text.bold, { bold: !text.bold })}
             {toggle('italic', t('italic'), text.italic, { italic: !text.italic })}
+            {toggle('underline', t('underline'), text.underline, { underline: !text.underline })}
           </span>
           {side && (
             <span className="style-buttons" role="group" aria-label={t('alignHeading')}>
@@ -131,6 +173,19 @@ export function StylePanel({
               {toggle('alignRight', t('alignRight'), side.align === 'right', { align: 'right' })}
             </span>
           )}
+        </div>
+      )}
+      {stand && (
+        <div className="style-row">
+          <span className="style-buttons" role="group" aria-label={t('textVertical')}>
+            {toggle('objAlignTop', t('textTop'), stand.valign === 'top', { valign: 'top' })}
+            {toggle('objAlignMiddle', t('textMiddle'), stand.valign === 'middle', {
+              valign: 'middle',
+            })}
+            {toggle('objAlignBottom', t('textBottom'), stand.valign === 'bottom', {
+              valign: 'bottom',
+            })}
+          </span>
         </div>
       )}
       {text && chips(t('textColor'), text.textColor, (textColor) => ({ textColor }))}
@@ -163,22 +218,21 @@ export function StylePanel({
         )}
       {arrow &&
         choice(
-          t('arrowEnds'),
-          arrow.ends,
-          keys(ENDS),
-          (value) => ENDS[value],
-          (ends) => ({ ends }),
-          'ends',
+          t('lineStart'),
+          arrow.startHead,
+          LINE_END_ORDER,
+          (value) => LINE_ENDS[value],
+          (startHead) => ({ startHead }),
+          'start',
         )}
       {arrow &&
-        arrow.ends !== 'none' &&
         choice(
-          t('arrowHead'),
-          arrow.head,
-          keys(HEADS),
-          (value) => HEADS[value],
-          (head) => ({ head }),
-          'head',
+          t('lineEnd'),
+          arrow.endHead,
+          LINE_END_ORDER,
+          (value) => LINE_ENDS[value],
+          (endHead) => ({ endHead }),
+          'end',
         )}
       {arrow &&
         choice(
@@ -194,11 +248,20 @@ export function StylePanel({
           (jump) => ({ jump }),
           'jump',
         )}
+      {avoid && (
+        <label className="setting-row">
+          {t('avoidObjects')}
+          <input
+            type="checkbox"
+            checked={avoid.avoid}
+            onChange={(event) => apply({ avoid: event.target.checked })}
+          />
+        </label>
+      )}
       {fill && (
         <label className="setting-row">
           {t('noFill')}
           <input
-            className="wb-check"
             type="checkbox"
             checked={fill.noFill}
             onChange={(event) => apply({ noFill: event.target.checked })}
@@ -218,28 +281,48 @@ export function StylePanel({
   )
 }
 
-/**
- * The frame round a native select, styled as Docs' dropdown (styles.css). It stays a
- * native select, so keyboard, screen readers and form semantics are the platform's;
- * `picture` names the set of small pictures its options are drawn as, and `data-value`
- * lets the closed control show the current one.
- */
-export function SelectFrame({
-  picture,
-  value,
-  children,
+/** The text size and Bold, on the selection bar itself; nothing for objects without text. */
+export function QuickText({
+  shapes,
+  apply,
 }: {
-  picture?: 'dash' | 'ends' | 'head' | 'jump'
-  value?: string | number
-  children: ReactNode
+  shapes: readonly Shape[]
+  apply(patch: StylePatch): void
 }) {
+  const { t } = useI18n()
+  const open = shapes.filter((shape) => !shape.locked)
+  const text = open.find((shape) => styleScope(shape).text)
+  const sized = open.find((shape) => styleScope(shape).size)
+  if (!text) return null
+  const size = sized && Math.round(styleOf(sized).fontSize * 10) / 10
+  const { bold } = styleOf(text)
   return (
-    <span
-      className={`wb-select${picture ? ` wb-pic wb-pic-${picture}` : ''}`}
-      data-value={value === undefined ? '' : String(value)}
-    >
-      {children}
-    </span>
+    <>
+      <span className="divider" />
+      {size !== undefined && (
+        <Dropdown
+          className="quick-size"
+          ariaLabel={t('fontSize')}
+          tip={t('fontSize')}
+          value={String(size)}
+          options={[...(SIZES.includes(size) ? [] : [size]), ...SIZES].map((value) => ({
+            value: String(value),
+            label: String(value),
+          }))}
+          onPick={(picked) => apply({ fontSize: Number(picked) })}
+        />
+      )}
+      <button
+        className="icon-button"
+        type="button"
+        data-tip={t('bold')}
+        aria-label={t('bold')}
+        aria-pressed={bold}
+        onClick={() => apply({ bold: !bold })}
+      >
+        <Icon name="bold" size={FL_STACK} />
+      </button>
+    </>
   )
 }
 

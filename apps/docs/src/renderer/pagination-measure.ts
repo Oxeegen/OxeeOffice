@@ -93,6 +93,11 @@ export function lineLeadPx(el: HTMLElement): number {
     const effect = parseFloat(el.style.getPropertyValue('--doc-pic-effect-b')) || 0
     return Math.max(0, (parseFloat(cs.paddingBottom) || 0) - effect)
   }
+  // a picture alone in its paragraph: the same extra, stated apart from a border's padding
+  if (el.classList.contains('doc-p-pic-one')) {
+    const factor = parseFloat(cs.getPropertyValue('--doc-line-factor')) || 1.2
+    return (mult - 1) * factor * (parseFloat(cs.fontSize) || 0)
+  }
   const lh = parseFloat(cs.lineHeight)
   if (!Number.isFinite(lh) || lh <= 0) return 0
   return lh * (1 - 1 / mult)
@@ -472,12 +477,16 @@ export function measureBlocks(
       if (raw <= lastZeroTop + ZERO_SLOT_PX) nudge = lastZeroTop + ZERO_SLOT_PX - raw
       lastZeroTop = raw + nudge
     }
-    if (el.classList.contains('doc-protected-floating') || el.classList.contains('doc-img-float')) {
+    if (
+      el.classList.contains('doc-protected-floating') ||
+      el.classList.contains('doc-img-float') ||
+      el.classList.contains('doc-frame-anchor')
+    ) {
       const anchorTop = (rect.top - origin - gapAccum) / zoomFactor + nudge
       const pinned = el.classList.contains('doc-protected-pagepinned')
       for (const box of Array.from(
         el.querySelectorAll(
-          ':scope > .doc-textbox, :scope > .box-rotator > .doc-textbox, :scope > .doc-img-wrap',
+          ':scope > .doc-textbox, :scope > .box-rotator > .doc-textbox, :scope > .doc-img-wrap, :scope > .doc-para-frame',
         ),
       )) {
         const b = (box as HTMLElement).getBoundingClientRect()
@@ -748,7 +757,10 @@ export function measureBlocks(
         ),
       )
       if (img) {
-        const b = img.getBoundingClientRect()
+        // a picture drawn from the top of its paragraph is out of the flow: the
+        // float that holds its room there stands for it (wrap-obstacles pictureRooms)
+        const float = el.querySelector<HTMLElement>('.doc-pic-room') ?? img
+        const b = float.getBoundingClientRect()
         const lh = parseFloat(getComputedStyle(el).lineHeight) || 0
         if (
           b.height > 0 &&
@@ -760,9 +772,9 @@ export function measureBlocks(
         if (
           b.height > 0 &&
           b.bottom > rect.bottom + 0.5 * zoomFactor &&
-          getComputedStyle(img).float !== 'none'
+          getComputedStyle(float).float !== 'none'
         ) {
-          const distB = Number((img.dataset.wrapDist ?? '').split(' ')[3]) || 0
+          const distB = Number((float.dataset.wrapDist ?? '').split(' ')[3]) || 0
           sideFloatBottom = (b.bottom - origin - gapAccum) / zoomFactor + distB
         }
       }
@@ -914,6 +926,7 @@ export function measureBlocks(
     // folding it in would cancel the shift on the next pass
     if (blocks[i].pageRelVyPx !== undefined) continue
     const gap = blocks[i + 1].top - (blocks[i].top + blocks[i].height)
+    blocks[i].flowSpaceAfterPx = Math.max(0, gap)
     if (gap > 0.5) {
       blocks[i].spaceAfterPx = (blocks[i].spaceAfterPx ?? 0) + gap
       blocks[i].height += gap
@@ -1259,9 +1272,11 @@ export function resolveNoteBands(
     const offsets = noteRefOffsets(b.el, zoomFactor)
     if (offsets.length !== bands.length) continue
     b.noteBands = bands.map((band, i) => ({
+      ...(band.id !== undefined ? { id: band.id } : {}),
       offset: offsets[i],
       height: band.heightPx,
       ...(band.lines ? { lines: band.lines } : {}),
+      ...(band.cut ? { cut: band.cut } : {}),
     }))
   }
 }

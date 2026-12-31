@@ -2,6 +2,7 @@ import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
 import { tableEditFor } from './edit-journal'
+import { cutUtf16Units } from './file-tables'
 import { expandContiguousRegion, type TableRegion } from './table-actions'
 import type { LazyWorkbookState } from './univer-state'
 
@@ -160,15 +161,19 @@ export function resolveCreateTableRange(
   )
 }
 
+/// Trim and truncate a table header / column label for Excel's 255-unit limit.
+export function truncateTableHeader(raw: string, maxUnits = 255): string {
+  const text = raw.trim()
+  return text.slice(0, cutUtf16Units(text, maxUnits))
+}
+
 /// Header texts → unique column names: blanks become ColumnN, repeats take a
 /// numeric suffix (case-insensitive, like Excel).
 export function uniqueColumnNames(headers: readonly unknown[]): string[] {
   const names: string[] = []
   const used = new Set<string>()
   headers.forEach((raw, index) => {
-    const text = String(raw ?? '')
-      .trim()
-      .slice(0, 255)
+    const text = truncateTableHeader(String(raw ?? ''))
     const base = text.length === 0 ? `Column${index + 1}` : text
     let candidate = base
     for (let suffix = 2; used.has(candidate.toLowerCase()); suffix += 1) {

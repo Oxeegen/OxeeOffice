@@ -2,7 +2,7 @@
 
 ## Opening settings
 
-The **Settings** button at the bottom left of Home opens the settings panel. It has five sections: AI Model, AI Media & Search, General, Integrations and About.
+The **Settings** button at the bottom left of Home opens the settings panel. It has six sections: AI Model, AI Media & Search, General, Voice, Integrations and About.
 
 ![Settings ▸ General, where language, theme and AutoSave live](img/settings-general.png)
 
@@ -27,6 +27,13 @@ OxeeOffice sends no usage statistics, so General has no switch for them.
 - **Save Location** with a **Change** button, and **Default app for Office documents** to claim .docx / .xlsx / .pptx for OxeeOffice.
 - **Show measurements in units of**: Automatic (follows the language), Inches, Centimeters, Millimeters, Points or Picas. Every editor follows it.
 - **Reopen documents from last time**, and **Excluded folders**: files under the folders you add stay out of recent files, search and session restore.
+
+- **Reply style** of the AI: Default, Witty & playful, or Professional & formal.
+- **Install updates silently** downloads a new version in the background and installs it when you quit; **Check for updates automatically** can be turned off.
+
+## Voice
+
+Voice control, off by default: its shortcut, the models it uses and the lines it keeps in mind. AI models and settings has the details.
 
 ## AI Media & Search
 

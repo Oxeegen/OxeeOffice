@@ -3,32 +3,22 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { platformShortcuts } from '@genoffice/i18n'
 import {
   Dropdown,
-  SHAPE_GALLERY_GROUPS,
   ShapePreview,
+  RibbonAiButton,
   RibbonEdgeScroll,
+  SpinField,
+  fieldLabel,
+  stepOnGrid,
   useDismissablePopover,
   useRibbonCollapse,
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
   useAiSidebarEnabled,
   type AiTokenUsageView,
+  type StepDirection,
 } from '@genoffice/ui'
 
-import {
-  BorderAllIcon,
-  BorderBottomIcon,
-  BorderLeftIcon,
-  BorderNoneIcon,
-  BorderOuterIcon,
-  BorderRightIcon,
-  BorderThickOuterIcon,
-  BorderTopIcon,
-  CaretIcon,
-  GensparkMark,
-  RedoIcon,
-  SaveIcon,
-  UndoIcon,
-} from './ribbon-icons'
+import { CaretIcon, GensparkMark, RedoIcon, SaveIcon, UndoIcon } from './ribbon-icons'
 import { SheetIcon, type IconSlot, type SheetIconName } from './sheet-icons'
 import { threadPane } from './threaded-comments'
 import { FluentIcon } from '@genoffice/ui/fluent-icon'
@@ -36,6 +26,7 @@ import { FLUENT_RIBBON_ICONS } from './fluent-ribbon-icons'
 import { sheetContextMenuAction } from './sheet-context-menu'
 
 import { ColorDropdown } from './ColorDropdown'
+import type { FormatSummary } from './format-summary'
 import { FormatCellsDialog } from './FormatCellsDialog'
 import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 
@@ -52,9 +43,17 @@ import {
   type PasteSpecialOptions,
   type PasteSpecialSource,
 } from './paste-special'
-import { COLOR_SCHEMES, FONT_SCHEMES, THEME_PRESETS } from './themes'
+import { MenuIcon } from './menu-glyphs'
+import { TableStylePreview } from './menu-previews'
+import { MenuDrop, type MenuLook, type MenuOption } from './RibbonMenuDrop'
+import * as menus from './ribbon-menu-options'
 import { useI18n, type StringKey } from './i18n/locale'
-import { NameManagerDialog, type DefinedNameAction, type DefinedNameRow } from './NameManagerDialog'
+import {
+  NameManagerDialog,
+  type DefinedNameAction,
+  type DefinedNameFailure,
+  type DefinedNameRow,
+} from './NameManagerDialog'
 import {
   NUMBER_FORMAT_LABEL,
   categoryOptionForPattern,
@@ -75,7 +74,13 @@ import {
   shouldInterceptRedoRepeat,
 } from './clear-selection-keyboard'
 import { COMMA_STYLE, PERCENT_STYLE, ribbonAccountingStyle } from './excel-format-shortcuts'
-import { isModalOpen, resolveGlobalShortcut } from './global-shortcuts'
+import {
+  isClearKeyUnderDialog,
+  isFindKeyUnderDialog,
+  isHistoryKeyUnderDialog,
+  isModalOpen,
+  resolveGlobalShortcut,
+} from './global-shortcuts'
 import { stepFontSize } from './font-size-ladder'
 import { COLLAPSED_CLASS, installRibbonFit } from './ribbon-fit'
 import { scrollRibbonOnWheel } from './ribbon-wheel'
@@ -118,6 +123,8 @@ import {
   type FunctionTarget,
 } from './function-arguments-runtime'
 import { InsertFunctionFlow } from './InsertFunctionFlow'
+import type { FieldFailure } from './error-slot'
+import { firstSortColumn, sortColumnLabel, type SortColumn } from './sort-columns'
 import { SubtotalDialog, type SubtotalConfig } from './SubtotalDialog'
 import { ConsolidateDialog } from './ConsolidateDialog'
 import type { ConsolidateConfig } from './consolidate'
@@ -128,14 +135,16 @@ import type { PrintPreviewHost } from './page-layout-actions'
 import { PrintDialog } from './PrintDialog'
 import type { HeaderFooterParts } from './edit-journal'
 import type { PrintMargins } from './print-settings'
-import { useModalDialog } from './modal-dialog'
+import { useErrorSlot } from './error-slot'
+import { onEnter, useModalDialog } from './modal-dialog'
 import type { SelectedTableRibbon } from './table-design-actions'
 import type { TableOptionKey } from './table-design'
-import { builtinTablePalette, tableStyleNames, type TableStyleFamily } from './table-styles'
+import { tableStyleNames, type TableStyleFamily } from './table-styles'
 import { STATUS_BAR_FUNCS, type StatusBarFunc } from './status-bar-stats'
 import type { CellMode } from './cell-mode'
 import { SHEET_ZOOM_MAX, SHEET_ZOOM_MIN, clampZoomPercent } from './zoom-range'
 import { ZoomDialog } from './ZoomDialog'
+import { EXCEL_MAX_COL_WIDTH_CHARS, EXCEL_MAX_ROW_HEIGHT_PT } from './axis-size-limit'
 import { PanelGlyph } from './panel-glyphs'
 
 // No File tab: file commands live in the macOS
@@ -407,6 +416,8 @@ interface ExcelShellProps {
   /// Drag endpoint and viewport bounds used to place the localized trigger.
   readonly aiSelectionAskAnchor: SelectionAskAnchor | null
   readonly onAiSelectionAskDismiss: () => void
+  /// Unsent text of the Ask AI popover, kept between openings.
+  readonly aiAskDraft: { current: string }
   readonly onAiScopeDismiss: () => void
   /// Citation link in an AI answer: jumps the grid to the cited cell/range.
   readonly onAiCitation: (href: string) => void
@@ -452,7 +463,11 @@ interface ExcelShellProps {
   /// Default range for the Ctrl+T dialog (selection widened to its data block).
   readonly onGetCreateTableRange: () => string
   /// Column choices of the active selection, read when the Sort dialog opens.
-  readonly onGetSortColumns: () => { label: string; colIndex: number }[]
+  readonly onGetSortColumns: () => SortColumn[]
+  /// Runs before the Sort dialog opens and opens it: a selection that covers part of a block of
+  /// data is asked about first, and may have grown by then. `keyColumn` is the sheet column the
+  /// first level starts on, null for the first one of the selection.
+  readonly onPrepareCustomSort: (open: (keyColumn: number | null) => void) => void
   /// Effective protection of the active sheet (null = unknown / demo).
   readonly onGetSheetProtection: () => { protected: boolean; hasPassword: boolean } | null
   /// Protect Sheet dialog result; resolve to an error message or null.
@@ -505,11 +520,11 @@ interface ExcelShellProps {
     sheets: { id: string; name: string }[]
     activeSheetId: string | null
   }
-  readonly onDefinedNameAction: (action: DefinedNameAction) => string | null
+  readonly onDefinedNameAction: (action: DefinedNameAction) => DefinedNameFailure | null
   /// Subtotals use the selection; pivots pass their resolved source range.
   readonly onGetPivotFields: (sourceRange?: string) => PivotField[]
   readonly onGetSourceRange: () => string
-  readonly onCreatePivot: (request: PivotCreateRequest) => string | null
+  readonly onCreatePivot: (request: PivotCreateRequest) => FieldFailure<'target'> | null
   /// PivotTable Fields pane: seed of the pivot under the cursor (null = App
   /// already showed why), the apply callback, and the member list of one
   /// source field for the report-filter item picker.
@@ -524,6 +539,10 @@ interface ExcelShellProps {
   /// Value of the selection's top-left cell, read when Format Cells opens
   /// (number-format preview).
   readonly onGetAnchorValue: () => number | string | null
+  /// The format the selected cells share, for Format Cells.
+  readonly onReadFormatSummary: () => FormatSummary | null
+  /// The height in points or width in characters the selected rows or columns share.
+  readonly onReadAxisSize: (axis: 'row' | 'col') => number | null
   /// A1 label of the active cell, echoed live by the Name Box.
   readonly activeCellA1: string
   /// Name Box / Go To jump; returns an error message, or null on success.
@@ -546,6 +565,8 @@ interface ExcelShellProps {
   readonly onGetConsolidateDefault: () => string
   /// Header & Footer dialog OK; returns an error message, or null on success.
   readonly onApplyHeaderFooter: (result: HeaderFooterResult) => string | null
+  /// task pane docked beside the grid, above the status bar
+  readonly sidePane?: React.ReactNode
   /// Print with Preview, open while non-null.
   readonly printHost: PrintPreviewHost | null
   readonly onClosePrint: () => void
@@ -634,6 +655,7 @@ export function ExcelShell({
   onRemoveAttachment,
   onAttach,
   onGetSortColumns,
+  onPrepareCustomSort,
   onGetSheetProtection,
   onProtectSheet,
   onUnprotectSheet,
@@ -668,6 +690,8 @@ export function ExcelShell({
   onIsSelectionInPivot,
   onGetActiveCell,
   onGetAnchorValue,
+  onReadFormatSummary,
+  onReadAxisSize,
   activeCellA1,
   onGoToReference,
   onListDefinedNames,
@@ -680,6 +704,7 @@ export function ExcelShell({
   onCreateConsolidate,
   onGetConsolidateDefault,
   onApplyHeaderFooter,
+  sidePane,
   printHost,
   onClosePrint,
   onPromptChange,
@@ -694,6 +719,7 @@ export function ExcelShell({
   aiScopeLocked,
   aiSelectionAskAnchor,
   onAiSelectionAskDismiss,
+  aiAskDraft,
   onAiScopeDismiss,
   onAiCitation,
   onCommand,
@@ -788,7 +814,8 @@ export function ExcelShell({
   const [showFormatCells, setShowFormatCells] = useState(false)
   const [axisSizeTarget, setAxisSizeTarget] = useState<'row' | 'col' | null>(null)
   const [showLinkDialog, setShowLinkDialog] = useState(false)
-  const [showSortDialog, setShowSortDialog] = useState(false)
+  /// Non-null while the Sort dialog is open; see onPrepareCustomSort for `keyColumn`.
+  const [sortDialog, setSortDialog] = useState<{ readonly keyColumn: number | null } | null>(null)
   const [showDedupeDialog, setShowDedupeDialog] = useState(false)
   const [showCreateTable, setShowCreateTable] = useState(false)
   const [showResizeTable, setShowResizeTable] = useState(false)
@@ -892,7 +919,8 @@ export function ExcelShell({
     else if (command === 'row-height-open') setAxisSizeTarget('row')
     else if (command === 'col-width-open') setAxisSizeTarget('col')
     else if (command === 'link-open') setShowLinkDialog(true)
-    else if (command === 'sort-custom-open') setShowSortDialog(true)
+    else if (command === 'sort-custom-open')
+      onPrepareCustomSort((keyColumn) => setSortDialog({ keyColumn }))
     else if (command === 'remove-duplicates-open') setShowDedupeDialog(true)
     else if (command === 'table-create-open') setShowCreateTable(true)
     else if (command === 'table-resize-open') setShowResizeTable(true)
@@ -976,6 +1004,11 @@ export function ExcelShell({
   useEffect(() => {
     const onKeyDownCapture = (event: KeyboardEvent): void => {
       if (openingWorkbookRef.current) return
+      if (isFindKeyUnderDialog(event, IS_MAC) || isHistoryKeyUnderDialog(event)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
       if (shouldInterceptRedoRepeat(event, onIsCellEditingRef.current(), isModalOpen())) {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -985,6 +1018,7 @@ export function ExcelShell({
       if (!shouldInterceptClearSelection(event, onIsCellEditingRef.current())) return
       event.preventDefault()
       event.stopImmediatePropagation()
+      if (isClearKeyUnderDialog(event.target)) return
       onCommandRef.current('clear-contents')
     }
     window.addEventListener('keydown', onKeyDownCapture, true)
@@ -1082,6 +1116,12 @@ export function ExcelShell({
           aria-label={t('appScopeWorkbook')}
           onDoubleClick={collapse.onTabsDoubleClick}
         >
+          <RibbonAiButton
+            state={collapse}
+            open={isCopilotOpen}
+            tip={t('aiOpenAssistant')}
+            onToggle={() => setIsCopilotOpen((open) => !open)}
+          />
           <label
             className={`autosave-toggle ${autoSave ? 'on' : ''}`}
             data-tip={t('appAutoSaveTip')}
@@ -1287,10 +1327,12 @@ export function ExcelShell({
               </div>
             )}
           </section>
+          {sidePane}
           {aiSelectionAskAnchor && aiScopeRange && !aiBusy && (
             <AiSelectionAsk
               anchor={aiSelectionAskAnchor}
               range={aiScopeRange}
+              draft={aiAskDraft}
               onDismiss={onAiSelectionAskDismiss}
               onSend={(instruction) => {
                 setIsCopilotOpen(true)
@@ -1402,7 +1444,7 @@ export function ExcelShell({
       </div>
       {showFormatCells && (
         <FormatCellsDialog
-          selectionFormat={selectionFormat}
+          readFormat={onReadFormatSummary}
           anchorValue={onGetAnchorValue()}
           onCommand={onCommand}
           onClose={() => setShowFormatCells(false)}
@@ -1411,6 +1453,7 @@ export function ExcelShell({
       {axisSizeTarget && (
         <AxisSizeDialog
           axis={axisSizeTarget}
+          readSize={onReadAxisSize}
           onCommand={onCommand}
           onClose={() => setAxisSizeTarget(null)}
         />
@@ -1436,11 +1479,12 @@ export function ExcelShell({
           onClose={() => setChartTextTarget(null)}
         />
       )}
-      {showSortDialog && (
+      {sortDialog && (
         <SortDialog
           columns={onGetSortColumns()}
+          keyColumn={sortDialog.keyColumn}
           onCommand={onCommand}
-          onClose={() => setShowSortDialog(false)}
+          onClose={() => setSortDialog(null)}
         />
       )}
       {showDedupeDialog && (
@@ -1670,16 +1714,18 @@ const NO_SORT_LEVEL = -1
 
 function SortDialog({
   columns,
+  keyColumn,
   onCommand,
   onClose,
 }: {
-  readonly columns: { label: string; colIndex: number }[]
+  readonly columns: readonly SortColumn[]
+  readonly keyColumn: number | null
   readonly onCommand: (command: string) => void
   readonly onClose: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
   const [hasHeader, setHasHeader] = useState(true)
-  const first = columns[0]?.colIndex ?? NO_SORT_LEVEL
+  const first = firstSortColumn(columns, keyColumn) ?? NO_SORT_LEVEL
   const [levels, setLevels] = useState<{ colIndex: number; order: 'a' | 'd' }[]>([
     { colIndex: first, order: 'a' },
     { colIndex: NO_SORT_LEVEL, order: 'a' },
@@ -1702,60 +1748,68 @@ function SortDialog({
   }
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        className="format-cells-dialog sort-dialog"
-        role="dialog"
-        {...modal}
-        aria-label={t('appCustomSort')}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header>{t('appSort')}</header>
-        <div className="dialog-body">
-          <label className="sort-header-check">
-            <input
-              type="checkbox"
-              checked={hasHeader}
-              onChange={(event) => setHasHeader(event.target.checked)}
-            />
-            {t('appMyDataHasHeaders')}
-          </label>
-          {levels.map((level, index) => (
-            <div className="sort-level" key={index}>
-              <span>{t(index === 0 ? 'appSortBy' : 'appThenBy')}</span>
-              <Dropdown
-                ariaLabel={t(index === 0 ? 'appSortBy' : 'appThenBy')}
-                value={String(level.colIndex)}
-                options={[
-                  ...(index > 0 ? [{ value: String(NO_SORT_LEVEL), label: t('appSortNone') }] : []),
-                  ...columns.map((column) => ({
-                    value: String(column.colIndex),
-                    label: column.label,
-                  })),
-                ]}
-                onPick={(v) => setLevel(index, { colIndex: Number(v) })}
-              />
-              <Dropdown
-                value={level.order}
-                options={[
-                  { value: 'a', label: t('appSortAsc') },
-                  { value: 'd', label: t('appSortDesc') },
-                ]}
-                onPick={(v) => setLevel(index, { order: v })}
-              />
+    <div className="modal-backdrop dialog-backdrop">
+      <div className="modal dlg sort-dlg" role="dialog" {...modal} aria-label={t('appCustomSort')}>
+        <h2>{t('appSort')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-check-list">
+              <label className="dlg-check">
+                <input
+                  type="checkbox"
+                  checked={hasHeader}
+                  onChange={(event) => setHasHeader(event.target.checked)}
+                />
+                {t('appMyDataHasHeaders')}
+              </label>
             </div>
-          ))}
+            <div className="sort-dlg-levels">
+              <span className="sort-dlg-head sort-dlg-column">{t('dlgAdvFilterColumn')}</span>
+              <span className="sort-dlg-head">{t('dlgSortOrder')}</span>
+              {levels.map((level, index) => (
+                <div className="dlg-field" key={index}>
+                  <span className="dlg-label">{t(index === 0 ? 'appSortBy' : 'appThenBy')}</span>
+                  <Dropdown
+                    ariaLabel={t(index === 0 ? 'appSortBy' : 'appThenBy')}
+                    value={String(level.colIndex)}
+                    options={[
+                      ...(index > 0
+                        ? [{ value: String(NO_SORT_LEVEL), label: t('appSortNone') }]
+                        : []),
+                      ...columns.map((column) => ({
+                        value: String(column.colIndex),
+                        label: sortColumnLabel(column, hasHeader),
+                      })),
+                    ]}
+                    onPick={(v) => setLevel(index, { colIndex: Number(v) })}
+                  />
+                  <Dropdown
+                    value={level.order}
+                    options={[
+                      { value: 'a', label: t('appSortAsc') },
+                      { value: 'd', label: t('appSortDesc') },
+                    ]}
+                    onPick={(v) => setLevel(index, { order: v })}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
           <button
+            type="button"
             className="primary"
             disabled={levels.every((level) => level.colIndex === NO_SORT_LEVEL)}
             onClick={apply}
           >
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -1772,29 +1826,36 @@ function RemoveDuplicatesDialog({
   const [hasHeader, setHasHeader] = useState(true)
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <div className="modal-backdrop dialog-backdrop">
       <div
-        className="format-cells-dialog sort-dialog"
+        className="modal dlg dedupe-dlg"
         role="dialog"
         {...modal}
         aria-label={t('appRemoveDuplicates')}
-        onClick={(event) => event.stopPropagation()}
       >
-        <header>{t('appRemoveDuplicates')}</header>
-        <div className="dialog-body">
-          <p className="dialog-note">{t('appRemoveDuplicatesNote')}</p>
-          <label className="sort-header-check">
-            <input
-              type="checkbox"
-              checked={hasHeader}
-              onChange={(event) => setHasHeader(event.target.checked)}
-            />
-            {t('appMyDataHasHeaders')}
-          </label>
+        <h2>{t('appRemoveDuplicates')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-check-list">
+              <label className="dlg-check">
+                <input
+                  type="checkbox"
+                  checked={hasHeader}
+                  onChange={(event) => setHasHeader(event.target.checked)}
+                />
+                {t('appMyDataHasHeaders')}
+              </label>
+            </div>
+            <p className="dlg-note">{t('appRemoveDuplicatesNote')}</p>
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
           <button
+            type="button"
             className="primary"
             onClick={() => {
               onCommand(`remove-duplicates:${hasHeader ? 1 : 0}`)
@@ -1803,7 +1864,7 @@ function RemoveDuplicatesDialog({
           >
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -1872,45 +1933,20 @@ function TableStyleGallery({
     { family: 'Medium', label: t('appTableStyleFamilyMedium') },
     { family: 'Dark', label: t('appTableStyleFamilyDark') },
   ]
-  const swatch = (style: string, label: string): React.JSX.Element => {
-    const palette = builtinTablePalette(style, undefined)
-    const rowFill = (index: number): string | undefined =>
-      index % 2 === 0 ? palette.stripeFill : (palette.secondRowStripeFill ?? palette.wholeTableFill)
-    return (
-      <button
-        key={style}
-        className={`table-style-swatch ${current === style ? 'active' : ''}`}
-        data-tip={label}
-        onClick={() => {
-          onPick(style)
-          setOpen(false)
-        }}
-      >
-        <span
-          className="swatch-row header"
-          style={{
-            background: palette.headerFill,
-            borderColor: palette.borderColor ?? palette.wholeTableBorderColor ?? palette.headerFill,
-          }}
-        >
-          {[0, 1, 2].map((cell) => (
-            <i key={cell} style={{ background: palette.headerFontColor }} />
-          ))}
-        </span>
-        {[0, 1, 2, 3].map((row) => (
-          <span
-            key={row}
-            className="swatch-row"
-            style={{ background: rowFill(row), borderColor: palette.innerHorizontalBorderColor }}
-          >
-            {[0, 1, 2].map((cell) => (
-              <i key={cell} style={{ background: palette.bodyFontColor }} />
-            ))}
-          </span>
-        ))}
-      </button>
-    )
-  }
+  const swatch = (style: string, label: string): React.JSX.Element => (
+    <button
+      key={style}
+      className={`table-style-swatch ${current === style ? 'active' : ''}`}
+      data-tip={label}
+      aria-label={label}
+      onClick={() => {
+        onPick(style)
+        setOpen(false)
+      }}
+    >
+      <TableStylePreview name={style} />
+    </button>
+  )
   const currentLabel = (() => {
     const match = current ? /^TableStyle(Light|Medium|Dark)(\d+)$/.exec(current) : null
     if (!match) return t('appGroupTableStyles')
@@ -1918,7 +1954,7 @@ function TableStyleGallery({
     return `${family?.label ?? match[1]} ${match[2]}`
   })()
   return (
-    <div className="table-style-gallery" ref={wrapRef}>
+    <div className="menu-select table-style-gallery" ref={wrapRef}>
       <button
         className="styles-row as-button"
         data-tip={t('appTableStylesGalleryTip')}
@@ -1931,7 +1967,11 @@ function TableStyleGallery({
         <CaretIcon />
       </button>
       {open && (
-        <div className="table-style-panel" role="dialog" aria-label={t('appGroupTableStyles')}>
+        <div
+          className="menu-select-drop table-style-panel"
+          role="dialog"
+          aria-label={t('appGroupTableStyles')}
+        >
           {families.map(({ family, label }) => (
             <section key={family}>
               <header>{label}</header>
@@ -1975,44 +2015,45 @@ function TableRangeDialog({
     onClose()
   }
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        className="format-cells-dialog sort-dialog"
-        role="dialog"
-        {...modal}
-        aria-label={title}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header>{title}</header>
-        <div className="dialog-body">
-          <p className="dialog-note">{note}</p>
-          <input
-            className="table-range-input"
-            autoFocus
-            value={range}
-            spellCheck={false}
-            onChange={(event) => setRange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') submit()
-            }}
-          />
-          {headersOption && (
-            <label className="sort-header-check">
+    <div className="modal-backdrop dialog-backdrop">
+      <div className="modal dlg table-range-dlg" role="dialog" {...modal} aria-label={title}>
+        <h2>{title}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <label className="dlg-above">
+              <span className="dlg-label">{fieldLabel(note)}</span>
               <input
-                type="checkbox"
-                checked={headers}
-                onChange={(event) => setHeaders(event.target.checked)}
+                className="dlg-input"
+                autoFocus
+                value={range}
+                spellCheck={false}
+                onChange={(event) => setRange(event.target.value)}
+                onKeyDown={onEnter(submit)}
               />
-              {t('appMyTableHasHeaders')}
             </label>
-          )}
+            {headersOption && (
+              <div className="dlg-check-list">
+                <label className="dlg-check">
+                  <input
+                    type="checkbox"
+                    checked={headers}
+                    onChange={(event) => setHeaders(event.target.checked)}
+                  />
+                  {t('appMyTableHasHeaders')}
+                </label>
+              </div>
+            )}
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button className="primary" onClick={submit}>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
+          <button type="button" className="primary" disabled={range.trim() === ''} onClick={submit}>
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2040,36 +2081,37 @@ function ChartTextDialog({
   }
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        className="format-cells-dialog link-dialog"
-        role="dialog"
-        {...modal}
-        aria-label={t(heading)}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header>{t(heading)}</header>
-        <div className="dialog-body">
-          <label>
-            {t(target === 'title' ? 'appTitleText' : 'appAxisTitleText')}
-            <input
-              autoFocus
-              type="text"
-              value={value}
-              maxLength={255}
-              onChange={(event) => setValue(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') apply()
-              }}
-            />
-          </label>
+    <div className="modal-backdrop dialog-backdrop">
+      <div className="modal dlg chart-text-dlg" role="dialog" {...modal} aria-label={t(heading)}>
+        <h2>{t(heading)}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-grid dlg-one">
+              <label className="dlg-field">
+                <span className="dlg-label">
+                  {t(target === 'title' ? 'appTitleText' : 'appAxisTitleText')}
+                </span>
+                <input
+                  autoFocus
+                  type="text"
+                  value={value}
+                  maxLength={255}
+                  onChange={(event) => setValue(event.target.value)}
+                  onKeyDown={onEnter(apply)}
+                />
+              </label>
+            </div>
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button className="primary" onClick={apply}>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
+          <button type="button" className="primary" onClick={apply}>
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2079,55 +2121,82 @@ function ChartTextDialog({
 /// Column Width). Applies to the rows/columns of the current selection.
 function AxisSizeDialog({
   axis,
+  readSize,
   onCommand,
   onClose,
 }: {
   readonly axis: 'row' | 'col'
+  readonly readSize: (axis: 'row' | 'col') => number | null
   readonly onCommand: (command: string) => void
   readonly onClose: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
-  const [value, setValue] = useState('')
-  const max = axis === 'row' ? 409.5 : 255
+  const [initial] = useState(() => {
+    const size = readSize(axis)
+    return size === null ? '' : String(Math.round(size * 100) / 100)
+  })
+  const [value, setValue] = useState(initial)
+  const max = axis === 'row' ? EXCEL_MAX_ROW_HEIGHT_PT : EXCEL_MAX_COL_WIDTH_CHARS
   const parsed = Number(value.trim().replace(',', '.'))
   const valid = value.trim() !== '' && Number.isFinite(parsed) && parsed >= 0 && parsed <= max
+  const { slot, invalid } = useErrorSlot(
+    valid || value.trim() === ''
+      ? null
+      : { field: 'size', text: t('dlgZoomRangeError', { min: 0, max }) },
+  )
   const apply = (): void => {
     if (!valid) return
-    onCommand(`${axis === 'row' ? 'row-height' : 'col-width'}:${parsed}`)
+    if (value !== initial) onCommand(`${axis === 'row' ? 'row-height' : 'col-width'}:${parsed}`)
     onClose()
+  }
+  const step = (direction: StepDirection): void => {
+    if (Number.isFinite(parsed))
+      setValue(String(stepOnGrid(parsed, direction, { step: 1, min: 0, max })))
   }
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <div className="modal-backdrop dialog-backdrop">
       <div
-        className="format-cells-dialog link-dialog"
+        className="modal dlg axis-size-dlg"
         role="dialog"
         {...modal}
         aria-label={t(axis === 'row' ? 'appRowHeight' : 'appColWidth')}
-        onClick={(event) => event.stopPropagation()}
       >
-        <header>{t(axis === 'row' ? 'appRowHeight' : 'appColWidth')}</header>
-        <div className="dialog-body">
-          <label>
-            {t(axis === 'row' ? 'appRowHeightLabel' : 'appColWidthLabel')}
-            <input
-              autoFocus
-              type="text"
-              inputMode="decimal"
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') apply()
-              }}
-            />
-          </label>
+        <h2>{t(axis === 'row' ? 'appRowHeight' : 'appColWidth')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-grid">
+              <label className="dlg-field">
+                <span className="dlg-label">
+                  {t(axis === 'row' ? 'appRowHeightLabel' : 'appColWidthLabel')}
+                </span>
+                <SpinField onStep={step}>
+                  <input
+                    autoFocus
+                    onFocus={(event) => event.target.select()}
+                    type="text"
+                    inputMode="decimal"
+                    value={value}
+                    {...invalid('size')}
+                    onChange={(event) => setValue(event.target.value)}
+                    onKeyDown={onEnter(apply)}
+                  />
+                </SpinField>
+              </label>
+              {slot('size')}
+              {slot('end')}
+            </div>
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button className="primary" disabled={!valid} onClick={apply}>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
+          <button type="button" className="primary" disabled={!valid} onClick={apply}>
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2150,33 +2219,36 @@ function LinkDialog({
   }
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <div className="modal-backdrop dialog-backdrop">
       <div
-        className="format-cells-dialog link-dialog"
+        className="modal dlg cell-link-dlg"
         role="dialog"
         {...modal}
         aria-label={t(currentTarget ? 'appEditLinkTitle' : 'appInsertLinkTitle')}
-        onClick={(event) => event.stopPropagation()}
       >
-        <header>{t(currentTarget ? 'appEditLinkTitle' : 'appInsertLinkTitle')}</header>
-        <div className="dialog-body">
-          <label>
-            {t('appLinkAddressLabel')}
-            <input
-              autoFocus
-              type="text"
-              value={value}
-              placeholder={t('appLinkPlaceholder')}
-              onChange={(event) => setValue(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') apply()
-              }}
-            />
-          </label>
+        <h2>{t(currentTarget ? 'appEditLinkTitle' : 'appInsertLinkTitle')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-grid dlg-one">
+              <label className="dlg-field">
+                <span className="dlg-label">{t('dlgHyperlinkAddress')}</span>
+                <input
+                  autoFocus
+                  type="text"
+                  aria-label={t('appLinkAddressLabel')}
+                  value={value}
+                  placeholder={t('appLinkPlaceholder')}
+                  onChange={(event) => setValue(event.target.value)}
+                  onKeyDown={onEnter(apply)}
+                />
+              </label>
+            </div>
+          </div>
         </div>
-        <footer className="dialog-actions">
+        <div className="modal-actions">
           {currentTarget && (
             <button
+              type="button"
               onClick={() => {
                 onCommand('link-remove')
                 onClose()
@@ -2185,11 +2257,14 @@ function LinkDialog({
               {t('appRemoveLink')}
             </button>
           )}
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button className="primary" disabled={!value.trim()} onClick={apply}>
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
+          <button type="button" className="primary" disabled={!value.trim()} onClick={apply}>
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2283,6 +2358,9 @@ function Ribbon({
     // accessible name when the visible label is ambiguous (Cells › Insert
     // beside the Insert tab)
     ariaLabel = label,
+    // the entry in force, where the ribbon knows it
+    value = '',
+    look?: MenuLook,
   ): React.JSX.Element => (
     <div className="ribbon-tool large" data-tip={title}>
       <span className="tool-icon-row">
@@ -2292,123 +2370,24 @@ function Ribbon({
       <span>
         <strong>{label}</strong>
       </span>
-      <MenuSelect cover label={ariaLabel} options={options} onPick={onCommand} />
+      <MenuSelect
+        cover
+        label={ariaLabel}
+        value={value}
+        options={options}
+        look={look}
+        onPick={onCommand}
+      />
     </div>
   )
   if (activeTab === 'Chart Design') {
     const canConvert = Boolean(selectedChart?.convertible && selectedChart.canEdit)
     const canEditChart = Boolean(selectedChart?.canEdit)
-    const labelValue = selectedChart?.isPie ? 'percent' : 'value'
-    // ✓ mirrors the chart's current state (parsed from the file + pending
-    // edits), so the menu reads as checked toggles.
-    const activeLabels = selectedChart?.dataLabels ?? 'none'
-    const activeLegend = selectedChart?.legend ?? 'none'
-    const elementOptions = [
-      { value: 'chart-element-title', label: t('appChartElTitle') },
-      ...(selectedChart?.hasAxes
-        ? [
-            {
-              value: 'chart-element-axis-cat',
-              label: t('appChartElAxisCat'),
-              checked: Boolean(selectedChart.axisTitles?.category),
-            },
-            {
-              value: 'chart-element-axis-val',
-              label: t('appChartElAxisVal'),
-              checked: Boolean(selectedChart.axisTitles?.value),
-            },
-          ]
-        : []),
-      ...(selectedChart?.canLabel
-        ? [
-            ...(selectedChart.isPie
-              ? [
-                  {
-                    value: 'chart-labels:category-percent',
-                    label: t('appChartElLabelsNamePct'),
-                    checked: activeLabels === 'category-percent',
-                  },
-                ]
-              : []),
-            {
-              value: `chart-labels:${labelValue}`,
-              label: t(selectedChart.isPie ? 'appChartElLabelsPct' : 'appChartElLabelsValues'),
-              checked: activeLabels === labelValue,
-            },
-            {
-              value: 'chart-labels:none',
-              label: t('appChartElLabelsNone'),
-              checked: activeLabels === 'none',
-            },
-          ]
-        : []),
-      {
-        value: 'chart-legend:right',
-        label: t('appChartElLegendRight'),
-        checked: activeLegend === 'right',
-      },
-      {
-        value: 'chart-legend:top',
-        label: t('appChartElLegendTop'),
-        checked: activeLegend === 'top',
-      },
-      {
-        value: 'chart-legend:bottom',
-        label: t('appChartElLegendBottom'),
-        checked: activeLegend === 'bottom',
-      },
-      {
-        value: 'chart-legend:left',
-        label: t('appChartElLegendLeft'),
-        checked: activeLegend === 'left',
-      },
-      {
-        value: 'chart-legend:none',
-        label: t('appChartElLegendNone'),
-        checked: activeLegend === 'none',
-      },
-    ]
-    const layoutLabels = t(selectedChart?.isPie ? 'appLayoutLabelsNamePct' : 'appLayoutLabelsValue')
-    const layoutOptions = [
-      { value: 'chart-layout:1', label: t('appLayout1', { labels: layoutLabels }) },
-      { value: 'chart-layout:2', label: t('appLayout2', { labels: layoutLabels }) },
-      { value: 'chart-layout:3', label: t('appLayout3') },
-      { value: 'chart-layout:4', label: t('appLayout4', { labels: layoutLabels }) },
-    ]
-    const colorOptions = [
-      { value: 'chart-colors:office', label: t('appColorsOffice') },
-      { value: 'chart-colors:blue', label: t('appColorsBlue') },
-      { value: 'chart-colors:green', label: t('appColorsGreen') },
-      { value: 'chart-colors:warm', label: t('appColorsWarm') },
-      { value: 'chart-colors:gray', label: t('appColorsGray') },
-    ]
     const canRecolor =
       canEditChart &&
       ((selectedChart?.isPie ? selectedChart.categoryCount : selectedChart?.seriesCount) ?? 0) > 0
     const stackable =
       canEditChart && ['column', 'bar', 'line', 'area'].includes(selectedChart?.currentType ?? '')
-    // 'standard' is how line/area spell side-by-side in OOXML.
-    const activeGrouping =
-      selectedChart?.grouping === 'stacked' || selectedChart?.grouping === 'percentStacked'
-        ? selectedChart.grouping
-        : 'clustered'
-    const groupingOptions = [
-      {
-        value: 'chart-grouping:clustered',
-        label: t('appGroupingClustered'),
-        checked: activeGrouping === 'clustered',
-      },
-      {
-        value: 'chart-grouping:stacked',
-        label: t('appGroupingStacked'),
-        checked: activeGrouping === 'stacked',
-      },
-      {
-        value: 'chart-grouping:percentStacked',
-        label: t('appGroupingPercent'),
-        checked: activeGrouping === 'percentStacked',
-      },
-    ]
     return (
       <div className="ribbon" data-ribbon-body={activeTab}>
         <RibbonGroup id="appGroupChartLayouts" label={t('appGroupChartLayouts')}>
@@ -2417,7 +2396,7 @@ function Ribbon({
               t('appAddChartElement'),
               'addChartElement',
               t('appAddChartElementTitle'),
-              elementOptions,
+              menus.chartElementOptions(t, selectedChart),
             )
           ) : (
             <RibbonButton
@@ -2431,7 +2410,15 @@ function Ribbon({
             />
           )}
           {canEditChart ? (
-            largeMenu(t('appQuickLayout'), 'quickLayout', t('appQuickLayoutTitle'), layoutOptions)
+            largeMenu(
+              t('appQuickLayout'),
+              'quickLayout',
+              t('appQuickLayoutTitle'),
+              menus.chartLayoutOptions(t, Boolean(selectedChart?.isPie)),
+              t('appQuickLayout'),
+              menus.chartLayoutChoice(selectedChart),
+              'layouts',
+            )
           ) : (
             <RibbonButton
               large
@@ -2448,7 +2435,10 @@ function Ribbon({
               t('appChangeColors'),
               'chartColors',
               t(selectedChart?.isPie ? 'appRecolorSlices' : 'appRecolorSeries'),
-              colorOptions,
+              menus.chartColorOptions(t),
+              t('appChangeColors'),
+              menus.chartColorChoice(selectedChart),
+              'theme-colors',
             )
           ) : (
             <RibbonButton
@@ -2490,7 +2480,12 @@ function Ribbon({
             />
           ))}
           {stackable
-            ? largeMenu(t('appGroupingBtn'), 'chartStacked', t('appGroupingTitle'), groupingOptions)
+            ? largeMenu(
+                t('appGroupingBtn'),
+                'chartStacked',
+                t('appGroupingTitle'),
+                menus.chartGroupingOptions(t, selectedChart),
+              )
             : null}
         </RibbonGroup>
         <RibbonGroup id="appGroupData" label={t('appGroupData')}>
@@ -2539,32 +2534,6 @@ function Ribbon({
     // a placeholder color.
     const hasPaint = (color: string | undefined): color is string =>
       color !== undefined && color !== 'none'
-    const zOrder = (prefix: 'front' | 'back') => [
-      {
-        value: `visual:z:${prefix}`,
-        label: t(prefix === 'front' ? 'appVisualBringToFront' : 'appVisualSendToBack'),
-      },
-      {
-        value: `visual:z:${prefix === 'front' ? 'forward' : 'backward'}`,
-        label: t(prefix === 'front' ? 'appVisualBringForward' : 'appVisualSendBackward'),
-      },
-    ]
-    const alignOptions = [
-      { value: 'visual:align:left', label: t('appVisualAlignLeft') },
-      { value: 'visual:align:center', label: t('appVisualAlignCenter') },
-      { value: 'visual:align:right', label: t('appVisualAlignRight') },
-      { value: 'visual:align:top', label: t('appVisualAlignTop') },
-      { value: 'visual:align:middle', label: t('appVisualAlignMiddle') },
-      { value: 'visual:align:bottom', label: t('appVisualAlignBottom') },
-      { value: 'visual:distribute:horizontal', label: t('appVisualDistributeH') },
-      { value: 'visual:distribute:vertical', label: t('appVisualDistributeV') },
-    ]
-    const rotateOptions = [
-      { value: 'visual:rotate:cw', label: t('appVisualRotateCw') },
-      { value: 'visual:rotate:ccw', label: t('appVisualRotateCcw') },
-      { value: 'visual:flip:v', label: t('appVisualFlipV') },
-      { value: 'visual:flip:h', label: t('appVisualFlipH') },
-    ]
     return (
       <div className="ribbon" data-ribbon-body={activeTab}>
         {selectedShape && (
@@ -2613,20 +2582,25 @@ function Ribbon({
             t('appVisualBringToFront'),
             'arrangeForward',
             t('appVisualBringToFront'),
-            zOrder('front'),
+            menus.orderOptions(t, 'front'),
           )}
           {largeMenu(
             t('appVisualSendToBack'),
             'arrangeBackward',
             t('appVisualSendToBack'),
-            zOrder('back'),
+            menus.orderOptions(t, 'back'),
           )}
-          {largeMenu(t('appVisualAlign'), 'arrangeAlign', t('appVisualAlignTitle'), alignOptions)}
+          {largeMenu(
+            t('appVisualAlign'),
+            'arrangeAlign',
+            t('appVisualAlignTitle'),
+            menus.alignOptions(t),
+          )}
           {largeMenu(
             t('appVisualRotate'),
             'arrangeRotate',
             t('appVisualRotateTitle'),
-            rotateOptions,
+            menus.rotateOptions(t),
           )}
         </RibbonGroup>
         <RibbonGroup id="appGroupSize" label={t('appGroupSize')}>
@@ -2819,11 +2793,8 @@ function Ribbon({
                 label={t(category.label)}
                 data-tip={t(category.label)}
                 display={<ToolSymbol icon={category.icon} />}
-                options={category.types.map((type) => ({
-                  value: `insert-chart:${type.id}`,
-                  label: t('appChartGridTitle', { type: t(type.label) }),
-                  icon: <SheetIcon name={type.icon} />,
-                }))}
+                options={menus.chartTypeOptions(t, category.types)}
+                look={category.types.length > 1 ? 'charts' : undefined}
                 onPick={onCommand}
               />
             ))}
@@ -2832,22 +2803,22 @@ function Ribbon({
             t('appPivotChart'),
             'pivotChart',
             onIsSelectionInPivot() ? t('appPivotChartHintIn') : t('appPivotChartHintOut'),
-            [
-              { value: 'insert-pivot-chart:column', label: t('appChartColumn') },
-              { value: 'insert-pivot-chart:bar', label: t('appChartBar') },
-              { value: 'insert-pivot-chart:line', label: t('appChartLine') },
-              { value: 'insert-pivot-chart:pie', label: t('appChartPie') },
-              { value: 'insert-pivot-chart:doughnut', label: t('appChartDoughnut') },
-              { value: 'insert-pivot-chart:radar', label: t('appChartRadar') },
-            ],
+            menus.pivotChartOptions(t),
+            t('appPivotChart'),
+            '',
+            'charts',
           )}
         </RibbonGroup>
         <RibbonGroup id="appGroupSparklines" label={t('appGroupSparklines')}>
-          {largeMenu(t('appGroupSparklines'), 'sparklines', t('appSparklinesTitle'), [
-            { value: 'sparkline:line', label: t('appSparkLine') },
-            { value: 'sparkline:column', label: t('appSparkColumn') },
-            { value: 'sparkline:stacked', label: t('appSparkWinLoss') },
-          ])}
+          {largeMenu(
+            t('appGroupSparklines'),
+            'sparklines',
+            t('appSparklinesTitle'),
+            menus.sparklineOptions(t),
+            t('appGroupSparklines'),
+            '',
+            'sparklines',
+          )}
         </RibbonGroup>
         <RibbonGroup id="appGroupFilters" label={t('appGroupFilters')}>
           {/* Excel: Slicer and Timeline are two large buttons */}
@@ -2957,10 +2928,10 @@ function Ribbon({
             t('appGroupThemes'),
             'designThemes',
             t('appThemesTitle'),
-            THEME_PRESETS.map((preset) => ({
-              value: `page-layout:theme:${preset.id}`,
-              label: preset.name,
-            })),
+            menus.themeOptions(),
+            t('appGroupThemes'),
+            '',
+            'themes',
           )}
           <div className="row-stack">
             <span className="styles-row" data-tip={t('appThemeColorsTitle')}>
@@ -2970,10 +2941,8 @@ function Ribbon({
               <MenuSelect
                 cover
                 label={t('appColors')}
-                options={COLOR_SCHEMES.map((scheme) => ({
-                  value: `page-layout:theme-colors:${scheme.id}`,
-                  label: scheme.name,
-                }))}
+                options={menus.themeColorOptions()}
+                look="theme-colors"
                 onPick={onCommand}
               />
             </span>
@@ -2984,10 +2953,8 @@ function Ribbon({
               <MenuSelect
                 cover
                 label={t('appFonts')}
-                options={FONT_SCHEMES.map((scheme) => ({
-                  value: `page-layout:theme-fonts:${scheme.id}`,
-                  label: scheme.name,
-                }))}
+                options={menus.themeFontOptions()}
+                look="theme-fonts"
                 onPick={onCommand}
               />
             </span>
@@ -3005,12 +2972,10 @@ function Ribbon({
                     ? marginLabels[pageLayout.margins]
                     : t('appMarginCustom'),
             }),
-            [
-              { value: 'page-layout:margins:normal', label: t('appMarginNormal') },
-              { value: 'page-layout:margins:wide', label: t('appMarginWide') },
-              { value: 'page-layout:margins:narrow', label: t('appMarginNarrow') },
-              { value: 'page-layout:margins:custom', label: t('appMarginCustomOpen') },
-            ],
+            menus.marginOptions(t),
+            t('appMargins'),
+            menus.marginChoice(pageLayout.margins, pageLayout.effectiveMargins),
+            'margins',
           )}
           {largeMenu(
             t('appOrientationLabel'),
@@ -3020,47 +2985,36 @@ function Ribbon({
                 ? t(pageLayout.orientation === 'portrait' ? 'appPortrait' : 'appLandscape')
                 : t('appAsSavedInFile'),
             }),
-            [
-              { value: 'page-layout:orientation:portrait', label: t('appPortrait') },
-              { value: 'page-layout:orientation:landscape', label: t('appLandscape') },
-            ],
+            menus.orientationOptions(t),
+            t('appOrientationLabel'),
+            pageLayout.orientation ? `page-layout:orientation:${pageLayout.orientation}` : '',
+            'orientation',
           )}
-          {largeMenu(t('appSizeLabel'), 'layoutSize', t('appPaperSizeTitle'), [
-            { value: 'page-layout:paper:1', label: 'Letter' },
-            { value: 'page-layout:paper:5', label: 'Legal' },
-            { value: 'page-layout:paper:3', label: 'Tabloid' },
-            { value: 'page-layout:paper:7', label: 'Executive' },
-            { value: 'page-layout:paper:8', label: 'A3' },
-            { value: 'page-layout:paper:9', label: 'A4' },
-            { value: 'page-layout:paper:11', label: 'A5' },
-          ])}
+          {largeMenu(
+            t('appSizeLabel'),
+            'layoutSize',
+            t('appPaperSizeTitle'),
+            menus.paperOptions(),
+            t('appSizeLabel'),
+            pageLayout.paperSize ? `page-layout:paper:${pageLayout.paperSize}` : '',
+            'papers',
+          )}
           {largeMenu(
             t('appPrintArea'),
             'printArea',
             pageLayout.printArea
               ? t('appPrintAreaTitle', { area: pageLayout.printArea })
               : t('appPrintAreaFromSelection'),
-            [
-              { value: 'page-layout:print-area:set', label: t('appSetPrintArea') },
-              { value: 'page-layout:print-area:clear', label: t('appClearPrintArea') },
-            ],
+            menus.printAreaOptions(t),
           )}
-          {largeMenu(t('appBreaks'), 'layoutBreaks', t('appBreaksTitle'), [
-            { value: 'page-layout:breaks:insert', label: t('appInsertPageBreak') },
-            { value: 'page-layout:breaks:remove', label: t('appRemovePageBreak') },
-            { value: 'page-layout:breaks:reset', label: t('appResetAllPageBreaks') },
-          ])}
+          {largeMenu(t('appBreaks'), 'layoutBreaks', t('appBreaksTitle'), menus.breakOptions(t))}
           {largeMenu(
             t('appPrintTitlesLabel'),
             'printTitles',
             pageLayout.printTitles
               ? t('appPrintTitlesTitle', { rows: pageLayout.printTitles })
               : t('appPrintTitlesHint'),
-            [
-              { value: 'page-layout:print-titles:first-row', label: t('appRepeatRow1') },
-              { value: 'page-layout:print-titles:selection', label: t('appRepeatSelectedRows') },
-              { value: 'page-layout:print-titles:clear', label: t('appClearPrintTitles') },
-            ],
+            menus.printTitleOptions(t),
           )}
         </RibbonGroup>
         <RibbonGroup id="appGroupScaleToFit" label={t('appGroupScaleToFit')}>
@@ -3229,10 +3183,7 @@ function Ribbon({
               <MenuSelect
                 cover
                 label={t('appCreateFromSelection')}
-                options={[
-                  { value: 'create-names:top', label: t('appCreateNamesTopRow') },
-                  { value: 'create-names:left', label: t('appCreateNamesLeftCol') },
-                ]}
+                options={menus.createNamesOptions(t)}
                 onPick={onCommand}
               />
             </span>
@@ -3468,12 +3419,12 @@ function Ribbon({
           </div>
         </RibbonGroup>
         <RibbonGroup id="appGroupDataTools" label={t('appGroupDataTools')}>
-          {largeMenu(t('appTextToColumns'), 'textToColumns', t('appTextToColumnsTitle'), [
-            { value: 'text-to-columns:2', label: t('appSplitByComma') },
-            { value: 'text-to-columns:4', label: t('appSplitBySemicolon') },
-            { value: 'text-to-columns:8', label: t('appSplitBySpace') },
-            { value: 'text-to-columns:1', label: t('appSplitByTab') },
-          ])}
+          {largeMenu(
+            t('appTextToColumns'),
+            'textToColumns',
+            t('appTextToColumnsTitle'),
+            menus.textToColumnsOptions(t),
+          )}
           <RibbonButton
             large
             label={t('appFlashFill')}
@@ -3504,10 +3455,7 @@ function Ribbon({
           />
         </RibbonGroup>
         <RibbonGroup id="appGroupForecast" label={t('appGroupForecast')}>
-          {largeMenu(t('appWhatIfAnalysis'), 'whatIf', t('appWhatIfTitle'), [
-            { value: 'goal-seek-open', label: t('appGoalSeek') },
-            { value: 'data-table-open', label: t('appDataTable') },
-          ])}
+          {largeMenu(t('appWhatIfAnalysis'), 'whatIf', t('appWhatIfTitle'), menus.whatIfOptions(t))}
         </RibbonGroup>
         <RibbonGroup id="appGroupOutline" label={t('appGroupOutline')}>
           {/* Excel's Group / Ungroup are split: the glyph runs the menu's first
@@ -3520,22 +3468,7 @@ function Ribbon({
             // rows or columns by what is selected, as ⌥⇧→ does
             onMain={() => onCommand('outline-group:auto')}
             onPick={onCommand}
-            options={[
-              { value: 'outline-group:rows', label: t('appGroupRows') },
-              { value: 'outline-group:cols', label: t('appGroupCols') },
-              { value: 'outline-hide-detail:rows', label: t('appHideDetailRows') },
-              { value: 'outline-hide-detail:cols', label: t('appHideDetailCols') },
-              {
-                value: 'outline-summary-below',
-                label: t('appOutlineSummaryBelow'),
-                checked: outlineSummary.below,
-              },
-              {
-                value: 'outline-summary-right',
-                label: t('appOutlineSummaryRight'),
-                checked: outlineSummary.right,
-              },
-            ]}
+            options={menus.groupOptions(t, outlineSummary)}
           />
           <LargeSplit
             label={t('appOutlineUngroup')}
@@ -3544,13 +3477,7 @@ function Ribbon({
             menuLabel={t('appOutlineUngroupTitle')}
             onMain={() => onCommand('outline-ungroup:auto')}
             onPick={onCommand}
-            options={[
-              { value: 'outline-ungroup:rows', label: t('appUngroupRows') },
-              { value: 'outline-ungroup:cols', label: t('appUngroupCols') },
-              { value: 'outline-show-detail:rows', label: t('appShowDetailRows') },
-              { value: 'outline-show-detail:cols', label: t('appShowDetailCols') },
-              { value: 'outline-clear', label: t('appClearOutline') },
-            ]}
+            options={menus.ungroupOptions(t)}
           />
           <RibbonButton
             large
@@ -3676,12 +3603,12 @@ function Ribbon({
           />
         </RibbonGroup>
         <RibbonGroup id="appGroupWindow" label={t('appGroupWindow')}>
-          {largeMenu(t('appFreezePanes'), 'freezePanes', t('appFreezeTitle'), [
-            { value: 'freeze-here', label: t('appFreezeAtSelection') },
-            { value: 'freeze-top-row', label: t('appFreezeTopRow') },
-            { value: 'freeze-first-col', label: t('appFreezeFirstCol') },
-            { value: 'unfreeze', label: t('appUnfreeze') },
-          ])}
+          {largeMenu(
+            t('appFreezePanes'),
+            'freezePanes',
+            t('appFreezeTitle'),
+            menus.freezeOptions(t),
+          )}
           {/* Split as a tall button beside Freeze Panes, pressed while on */}
           <button
             className={`ribbon-tool as-button large${splitActive ? ' is-current' : ''}`}
@@ -3797,14 +3724,7 @@ function Ribbon({
           />
         </RibbonGroup>
         <RibbonGroup id="appGroupNotes" label={t('appGroupNotes')}>
-          {largeMenu(t('appGroupNotes'), 'note', t('appNotesDetail'), [
-            { value: 'note-open', label: t('appNewNote') },
-            { value: 'note-insert-picture', label: t('appNoteInsertPicture') },
-            { value: 'note-show-toggle', label: t('appShowHideNote') },
-            { value: 'note-show-all', label: t('appShowAllNotes') },
-            { value: 'notes-convert', label: t('appConvertToNotes') },
-            { value: 'note-pictures-pane-toggle', label: t('appNotePicturesToggle') },
-          ])}
+          {largeMenu(t('appGroupNotes'), 'note', t('appNotesDetail'), menus.noteOptions(t))}
         </RibbonGroup>
         <RibbonGroup id="appGroupProtection" label={t('appGroupProtection')}>
           <RibbonButton
@@ -3858,16 +3778,6 @@ function Ribbon({
   const sizeOptions = fontSizes.includes(echoSize)
     ? fontSizes
     : [...fontSizes, echoSize].sort((a, b) => a - b)
-  const borderOptions: MenuOption[] = [
-    { value: 'all', label: t('appBorderAll'), icon: <BorderAllIcon /> },
-    { value: 'outer', label: t('appBorderOuter'), icon: <BorderOuterIcon /> },
-    { value: 'thick-outer', label: t('appBorderThickOuter'), icon: <BorderThickOuterIcon /> },
-    { value: 'top', label: t('appBorderTop'), icon: <BorderTopIcon /> },
-    { value: 'bottom', label: t('appBorderBottom'), icon: <BorderBottomIcon /> },
-    { value: 'left', label: t('appBorderLeft'), icon: <BorderLeftIcon /> },
-    { value: 'right', label: t('appBorderRight'), icon: <BorderRightIcon /> },
-    { value: 'none', label: t('appBorderNone'), icon: <BorderNoneIcon /> },
-  ]
   return (
     <div className="ribbon" data-ribbon-body={activeTab}>
       <RibbonGroup id="appGroupClipboard" label={t('appGroupClipboard')}>
@@ -3879,14 +3789,7 @@ function Ribbon({
           tip={t('appPasteTitle')}
           caretTip={t('appPasteSpecialTitle')}
           menuLabel={t('appPasteSpecial')}
-          options={[
-            { value: 'paste-special:value', label: t('appPasteValuesOnly') },
-            { value: 'paste-special:formula', label: t('appPasteFormulasOnly') },
-            { value: 'paste-special:format', label: t('appPasteFormattingOnly') },
-            { value: 'paste-special:col-width', label: t('appPasteColWidths') },
-            { value: 'paste-special:besides-border', label: t('appPasteExceptBorders') },
-            { value: PASTE_SPECIAL_OPEN_SHELL_COMMAND, label: t('appPasteSpecialDialog') },
-          ]}
+          options={menus.pasteOptions(t)}
           onMain={() => onCommand('paste')}
           onPick={onCommand}
         />
@@ -3996,8 +3899,16 @@ function Ribbon({
               onMain={() => onCommand(underline.command)}
               value={underline.menuValue}
               options={[
-                { value: 'underline:on', label: t('appUnderline') },
-                { value: 'underline:double', label: t('appDoubleUnderline') },
+                {
+                  value: 'underline:on',
+                  label: t('appUnderline'),
+                  icon: <MenuIcon name="underline" />,
+                },
+                {
+                  value: 'underline:double',
+                  label: t('appDoubleUnderline'),
+                  icon: <MenuIcon name="underlineDouble" />,
+                },
               ]}
               onPick={onCommand}
             />
@@ -4008,9 +3919,17 @@ function Ribbon({
               onMain={() => onCommand('strike')}
               value={selectionFormat?.vertAlign ?? ''}
               options={[
-                { value: 'strike', label: t('appStrikethrough') },
-                { value: 'superscript', label: t('appSuperscript') },
-                { value: 'subscript', label: t('appSubscript') },
+                { value: 'strike', label: t('appStrikethrough'), icon: <MenuIcon name="strike" /> },
+                {
+                  value: 'superscript',
+                  label: t('appSuperscript'),
+                  icon: <MenuIcon name="superscript" />,
+                },
+                {
+                  value: 'subscript',
+                  label: t('appSubscript'),
+                  icon: <MenuIcon name="subscript" />,
+                },
               ]}
               onPick={onCommand}
             />
@@ -4023,7 +3942,7 @@ function Ribbon({
               label={t('appBorders')}
               data-tip={t('appBorders')}
               display={<ToolSymbol icon="borders" slot="row" />}
-              options={borderOptions}
+              options={menus.borderOptions(t)}
               onPick={(value) => onCommand(`border:${value}:${borderColor}`)}
             />
             <ColorDropdown
@@ -4100,14 +4019,8 @@ function Ribbon({
               label={t('dlgFcOrientation')}
               data-tip={t('dlgFcOrientation')}
               display={<ToolSymbol icon="textOrientation" slot="row" />}
-              options={[
-                { value: '45', label: t('appAngleCcw') },
-                { value: '-45', label: t('appAngleCw') },
-                { value: 'vertical', label: t('appVerticalText') },
-                { value: '90', label: t('appRotateUp') },
-                { value: '-90', label: t('appRotateDown') },
-                { value: '0', label: t('appClearRotation') },
-              ]}
+              value={menus.rotationChoice(selectionFormat?.textRotation)}
+              options={menus.rotationOptions(t)}
               onPick={(value) => onCommand(`rotate:${value}`)}
             />
             <span className="inline-sep" aria-hidden="true" />
@@ -4176,12 +4089,7 @@ function Ribbon({
                 </>
               }
               onMain={() => onCommand('merge:center')}
-              options={[
-                { value: 'merge:center', label: t('appMergeCenter') },
-                { value: 'merge:across', label: t('appMergeAcross') },
-                { value: 'merge:cells', label: t('appMergeCells') },
-                { value: 'merge:unmerge', label: t('appUnmergeCells') },
-              ]}
+              options={menus.mergeOptions(t)}
               onPick={onCommand}
             />
           </div>
@@ -4245,34 +4153,23 @@ function Ribbon({
             <strong>{t('appConditionalFormatting')}</strong>
           </span>
         </button>
-        {largeMenu(t('appFormatAsTable'), 'table', t('appFormatAsTableTitle'), [
-          { value: 'format-as-table:TableStyleLight1', label: t('appTableStyleLight1') },
-          { value: 'format-as-table:TableStyleLight9', label: t('appTableStyleLight9') },
-          { value: 'format-as-table:TableStyleMedium2', label: t('appTableStyleMedium2') },
-          { value: 'format-as-table:TableStyleMedium4', label: t('appTableStyleMedium4') },
-          { value: 'format-as-table:TableStyleMedium7', label: t('appTableStyleMedium7') },
-          { value: 'format-as-table:TableStyleDark2', label: t('appTableStyleDark2') },
-        ])}
+        {largeMenu(
+          t('appFormatAsTable'),
+          'table',
+          t('appFormatAsTableTitle'),
+          menus.tableStyleOptions(t),
+          t('appFormatAsTable'),
+          selectedTable?.style ? `format-as-table:${selectedTable.style}` : '',
+          'tables',
+        )}
         {largeMenu(
           t('appCellStyles'),
           'cellStyles',
           t('appCellStylesTitle'),
-          [
-            { value: 'good', label: t('appStyleGood') },
-            { value: 'bad', label: t('appStyleBad') },
-            { value: 'neutral', label: t('appStyleNeutral') },
-            { value: 'input', label: t('appStyleInput') },
-            { value: 'output', label: t('appStyleOutput') },
-            { value: 'calculation', label: t('appStyleCalculation') },
-            { value: 'warning-text', label: t('appStyleWarningText') },
-            { value: 'title', label: t('appTitle') },
-            { value: 'heading-1', label: t('appStyleHeading1') },
-            { value: 'heading-2', label: t('appStyleHeading2') },
-            { value: 'total', label: t('appStyleTotal') },
-            { value: 'accent1-20', label: t('appStyleAccent120') },
-            { value: 'accent1-40', label: t('appStyleAccent140') },
-            { value: 'accent1', label: t('appStyleAccent1') },
-          ].map((option) => ({ ...option, value: `cell-style:${option.value}` })),
+          menus.cellStyleOptions(t),
+          t('appCellStyles'),
+          '',
+          'cell-styles',
         )}
       </RibbonGroup>
       <RibbonGroup id="appGroupCells" label={t('appGroupCells')}>
@@ -4284,11 +4181,7 @@ function Ribbon({
           icon={<ToolSymbol icon="insertCells" slot="big" />}
           tip={t('appInsertCells')}
           menuLabel={t('appInsertCells')}
-          options={[
-            { value: 'insert-cells', label: t('appInsertCells') },
-            { value: 'insert-row-here', label: t('appInsertRow') },
-            { value: 'insert-col-here', label: t('appInsertCol') },
-          ]}
+          options={menus.insertOptions(t)}
           onMain={() => onCommand('insert-cells')}
           onPick={onCommand}
         />
@@ -4298,21 +4191,11 @@ function Ribbon({
           icon={<ToolSymbol icon="deleteCells" slot="big" />}
           tip={t('appDeleteCells')}
           menuLabel={t('appDeleteCells')}
-          options={[
-            { value: 'delete-cells', label: t('appDeleteCells') },
-            { value: 'delete-row-here', label: t('appDeleteRow') },
-            { value: 'delete-col-here', label: t('appDeleteCol') },
-          ]}
+          options={menus.deleteOptions(t)}
           onMain={() => onCommand('delete-cells')}
           onPick={onCommand}
         />
-        {largeMenu(t('appFormatMenu'), 'formatCells', t('appFormatMenu'), [
-          { value: 'row-height-open', label: `${t('appRowHeight')}…` },
-          { value: 'autofit-row-height', label: t('appAutoFitRowHeight') },
-          { value: 'col-width-open', label: `${t('appColWidth')}…` },
-          { value: 'autofit-col-width', label: t('appAutoFitColWidth') },
-          { value: 'format-cells', label: `${t('appFormatCells')}…` },
-        ])}
+        {largeMenu(t('appFormatMenu'), 'formatCells', t('appFormatMenu'), menus.formatOptions(t))}
       </RibbonGroup>
       <RibbonGroup id="appGroupEditing" label={t('appGroupEditing')}>
         <div className="inline-tools mini-stack">
@@ -4340,14 +4223,7 @@ function Ribbon({
                 <ToolSymbol icon="fill" /> {t('appFillMenu')}
               </>
             }
-            options={[
-              { value: 'fill-down', label: t('appFillDown') },
-              { value: 'fill-right', label: t('appFillRight') },
-              { value: 'fill-up', label: t('appFillUp') },
-              { value: 'fill-left', label: t('appFillLeft') },
-              { value: 'fill-series-open', label: t('appFillSeries') },
-              { value: 'flash-fill', label: t('appFlashFill') },
-            ]}
+            options={menus.fillOptions(t)}
             onPick={(value) => onCommand(value)}
           />
           <MenuSelect
@@ -4359,29 +4235,19 @@ function Ribbon({
                 <ToolSymbol icon="clear" /> {t('appClear')}
               </>
             }
-            options={[
-              { value: 'all', label: t('appClearAll') },
-              { value: 'formats', label: t('appClearFormats') },
-              { value: 'contents', label: t('appClearContents') },
-              { value: 'comments', label: t('appClearComments') },
-              { value: 'hyperlinks', label: t('appClearHyperlinks') },
-            ]}
+            options={menus.clearOptions(t)}
             onPick={(value) => onCommand(`clear-${value}`)}
           />
         </div>
-        {largeMenu(t('appGroupSortFilter'), 'sortFilter', t('appGroupSortFilter'), [
-          { value: 'sort:asc', label: t('appSortAToZ') },
-          { value: 'sort:desc', label: t('appSortZToA') },
-          { value: 'sort-custom-open', label: t('appCustomSort') },
-          { value: 'filter-toggle', label: t('appFilter') },
-          { value: 'filter-clear', label: t('appClearFilterTitle') },
-          { value: 'filter-reapply', label: t('appReapplyTitle') },
-        ])}
-        {largeMenu(t('appFindSelect'), 'search', t('appFindSelect'), [
-          { value: 'find', label: `${t('appFind')}…` },
-          { value: 'replace', label: `${t('appReplace')}…` },
-          { value: 'goto-open', label: `${t('appGoTo')}…` },
-        ])}
+        {largeMenu(
+          t('appGroupSortFilter'),
+          'sortFilter',
+          t('appGroupSortFilter'),
+          menus.sortFilterOptions(t),
+          t('appGroupSortFilter'),
+          filterOn ? 'filter-toggle' : '',
+        )}
+        {largeMenu(t('appFindSelect'), 'search', t('appFindSelect'), menus.findOptions(t))}
       </RibbonGroup>
     </div>
   )
@@ -4472,65 +4338,9 @@ function useEscapeClose(open: boolean, close: () => void): void {
   }, [open])
 }
 
-/// One entry of a ribbon menu. `checked` marks a state the entry toggles
-/// (Calculation Options, chart elements, outline settings) with a drawn tick
-/// in the menu's check column, as Office menus do, instead of a typed ✓.
-interface MenuOption {
-  readonly value: string
-  readonly label: string
-  readonly icon?: React.ReactNode
-  readonly checked?: boolean
-  readonly disabled?: boolean
-}
-
-/// The open list of a ribbon menu, shared by MenuSelect, SplitMenu and the
-/// large split buttons.
-function MenuDrop({
-  label,
-  value = '',
-  options,
-  onPick,
-}: {
-  readonly label: string
-  readonly value?: string
-  readonly options: readonly MenuOption[]
-  readonly onPick: (value: string) => void
-}): React.JSX.Element {
-  const checks = options.some((option) => option.checked !== undefined)
-  return (
-    <div className="menu-select-drop" role="listbox" aria-label={label}>
-      {options.map((option) => (
-        <button
-          type="button"
-          key={option.value}
-          role="option"
-          aria-selected={value !== '' && option.value === value}
-          {...(option.checked !== undefined ? { 'aria-checked': option.checked } : {})}
-          disabled={option.disabled}
-          className={value !== '' && option.value === value ? 'on' : ''}
-          onClick={() => onPick(option.value)}
-        >
-          {checks && (
-            <span className="menu-option-check" aria-hidden="true">
-              {option.checked && (
-                <svg viewBox="0 0 12 12" width="12" height="12">
-                  <path d="M2.75 6.25 5 8.5l4.25-5" />
-                </svg>
-              )}
-            </span>
-          )}
-          {option.icon && <span className="menu-option-icon">{option.icon}</span>}
-          {option.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /// Office's large split button (Paste, Insert, Delete, AutoSum, Genspark AI):
-/// the glyph runs the main command, the ⌄ beside it opens the menu; glyph and
-/// ⌄ form one pill that stays lit while the menu is open, the caption sits
-/// under both and runs the main command too.
+/// the glyph runs the main command, the ⌄ beside it opens the menu; the caption
+/// sits under both and runs the main command too.
 function LargeSplit({
   label,
   mainLabel,
@@ -4543,7 +4353,6 @@ function LargeSplit({
   onPick,
   active = false,
   disabled = false,
-  mainDisabled = false,
   className = '',
 }: {
   readonly label: string
@@ -4559,7 +4368,6 @@ function LargeSplit({
   readonly onPick: (value: string) => void
   readonly active?: boolean
   readonly disabled?: boolean
-  readonly mainDisabled?: boolean
   readonly className?: string
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
@@ -4584,7 +4392,7 @@ function LargeSplit({
           className="split-large-main"
           aria-label={mainLabel ?? label}
           aria-pressed={active || undefined}
-          disabled={disabled || mainDisabled}
+          disabled={disabled}
           onClick={runMain}
         >
           {icon}
@@ -4609,7 +4417,7 @@ function LargeSplit({
         // the caption repeats the glyph half's command for the pointer; it is
         // not a second control for assistive tech
         aria-hidden="true"
-        disabled={disabled || mainDisabled}
+        disabled={disabled}
         onClick={runMain}
       >
         <strong>{label}</strong>
@@ -4639,6 +4447,7 @@ function MenuSelect({
   display,
   value = '',
   options,
+  look,
   onPick,
 }: {
   /// aria-label (mirrors the old select's aria-label)
@@ -4653,6 +4462,7 @@ function MenuSelect({
   /// currently applied value, highlighted in the open panel ('' = none)
   readonly value?: string
   readonly options: readonly MenuOption[]
+  readonly look?: MenuLook | undefined
   readonly onPick: (value: string) => void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
@@ -4683,6 +4493,7 @@ function MenuSelect({
           label={label}
           value={value}
           options={options}
+          look={look}
           onPick={(picked) => {
             setOpen(false)
             onPick(picked)
@@ -4758,12 +4569,6 @@ function SplitMenu({
   )
 }
 
-/// Cross-app shared shape gallery (slides parity), minus Lines — the grid
-/// renderer draws shapes as filled paths and cannot show stroke-only connectors.
-const SHEET_SHAPE_GROUPS = SHAPE_GALLERY_GROUPS.filter(
-  (g) => g.groupKey !== 'ribbonShapeGroupLines',
-)
-
 /// Shapes dropdown: grouped outline-icon grid (same look/content as docs and
 /// slides); the trigger is an invisible cover like MenuSelect's `cover` mode.
 function ShapeGallerySelect({
@@ -4791,7 +4596,7 @@ function ShapeGallerySelect({
       />
       {open && (
         <div className="menu-select-drop rb-shape-gallery" role="listbox" aria-label={label}>
-          {SHEET_SHAPE_GROUPS.map((group) => (
+          {menus.SHEET_SHAPE_GROUPS.map((group) => (
             <div key={group.groupKey}>
               <div className="rb-drop-title">{t(group.groupKey as StringKey)}</div>
               <div className="rb-shape-grid">
@@ -4807,7 +4612,7 @@ function ShapeGallerySelect({
                       onPick(s.prst)
                     }}
                   >
-                    <ShapePreview prst={s.prst} size={18} />
+                    <ShapePreview prst={s.prst} size={28} />
                   </button>
                 ))}
               </div>
@@ -4836,7 +4641,7 @@ function EditableMenuSelect({
   readonly 'data-tip'?: string
   readonly className?: string
   readonly value: string
-  readonly options: readonly { value: string; label: string; sep?: boolean }[]
+  readonly options: readonly MenuOption[]
   /// fired on the click that opens the list (lazy option loading)
   readonly onOpen?: () => void
   readonly onPick: (value: string) => void
@@ -4898,24 +4703,16 @@ function EditableMenuSelect({
         </button>
       </span>
       {open && (
-        <div className="menu-select-drop" role="listbox" aria-label={label}>
-          {options.map((option) => (
-            <button
-              type="button"
-              key={option.value}
-              role="option"
-              aria-selected={option.value === value}
-              className={`${option.value === value ? 'on' : ''}${option.sep ? ' sep-above' : ''}`}
-              onClick={() => {
-                setOpen(false)
-                setDraft(null)
-                onPick(option.value)
-              }}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <MenuDrop
+          label={label}
+          value={value}
+          options={options}
+          onPick={(picked) => {
+            setOpen(false)
+            setDraft(null)
+            onPick(picked)
+          }}
+        />
       )}
     </div>
   )

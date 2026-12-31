@@ -11,6 +11,7 @@ import {
   type SaveBlock,
 } from '../src/index'
 import { TINY_PNG_BASE64, buildKitchenSinkDocx } from './helpers/build-docx'
+import { lonePictureOf } from './helpers/lone-picture'
 
 const GEN_CTX: GenerateContext = {
   headingStyleIds: new Map(),
@@ -93,16 +94,14 @@ describe('inserting new images', () => {
     expect(xml).toContain(`<wp:extent cx="${100 * 9525}" cy="${60 * 9525}"/>`)
     const reparsed = await parseDocx(saved)
     const last = reparsed.blocks.filter((b) => !b.hidden).at(-1)!
-    expect(last.type).toBe('image')
-    expect(last.imageDataUrl).toMatch(/^data:image\/png;base64,/)
+    expect(lonePictureOf(last)?.dataUrl).toMatch(/^data:image\/png;base64,/)
   })
 
-  it('records rotation bounding-box overflow in effectExtent for new images', async () => {
+  it('records in effectExtent what a turn adds to the sides Word lays out', async () => {
     const bytes = await buildKitchenSinkDocx()
     const doc = await parseDocx(bytes)
     const visible = doc.blocks.filter((b) => !b.hidden).map((b) => b.docxIndex!)
-    // 200x100px turned 90°: overflows the unrotated footprint by
-    // (bboxH - cy)/2 = (200-100)px/2 * 9525 EMU on top/bottom
+    // 200x100px turned 90°: Word swaps the sides itself, nothing is left over
     const saved = await saveDocx(doc, [
       ...originals(visible),
       {
@@ -118,13 +117,12 @@ describe('inserting new images', () => {
       },
     ])
     const xml = await docXmlOf(saved)
-    expect(xml).toContain(`<wp:effectExtent l="0" t="${50 * 9525}" r="0" b="${50 * 9525}"/>`)
+    expect(xml).toContain('<wp:effectExtent l="0" t="0" r="0" b="0"/>')
     expect(xml).toContain(`rot="${90 * 60000}"`)
     expect(xml).toContain('flipH="1"')
     const reparsed = await parseDocx(saved)
     const last = reparsed.blocks.filter((b) => !b.hidden).at(-1)!
-    expect(last.imageRotDeg).toBe(90)
-    expect(last.imageFlipH).toBe(true)
+    expect(lonePictureOf(last)).toMatchObject({ rotDeg: 90, flipH: true })
   })
 })
 

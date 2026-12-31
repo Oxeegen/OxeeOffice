@@ -1,11 +1,20 @@
 import { TEXT_FX_PRESETS, textFxDecls } from '../editor/text-fx'
-import { useI18n } from '../i18n/locale'
-import { WordIcon } from './word-icons'
+import { useI18n, type StringKey } from '../i18n/locale'
+import { WordIcon, type WordIconName } from './word-icons'
 import { IconCaret } from './icons'
 import { useRibbonCommand, useRunCommand } from './ribbon-command'
 import { styleOf } from './TextEffectsDialog'
+import type { TextPaneSection } from './TextFormatPane'
 
-/** Home > Text Effects: the ready-made looks, and the way into the dialog */
+/** Word's items under the looks, each to its own part of the pane */
+const PARTS: ReadonlyArray<{ section: TextPaneSection; label: StringKey; icon: WordIconName }> = [
+  { section: 'outline', label: 'ribbonTfxTextOutline', icon: 'fxOutline' },
+  { section: 'shadow', label: 'ribbonPbShadow', icon: 'fxShadow' },
+  { section: 'reflection', label: 'ribbonTfxReflection', icon: 'fxReflection' },
+  { section: 'glow', label: 'ribbonTfxGlow', icon: 'fxGlow' },
+]
+
+/** Home > Text Effects: the ready-made looks, and the ways into the format pane */
 export function RbTextEffects({
   open,
   onToggle,
@@ -16,10 +25,10 @@ export function RbTextEffects({
   onClose: () => void
 }) {
   const { t } = useI18n()
-  const command = useRibbonCommand('format-text-effects')
+  const command = useRibbonCommand('text-effects-pane')
   const runCommand = useRunCommand()
   const tip = t(command.control.tip)
-  const pick = (id: 'text-effects-preset' | 'format-text-effects', payload?: string) => {
+  const pick = (id: 'text-effects-preset' | 'text-effects-pane', payload?: string) => {
     runCommand(id, payload)
     onClose()
   }
@@ -52,7 +61,19 @@ export function RbTextEffects({
               <span style={{ ...styleOf(textFxDecls(item.fx)), color: `#${item.color}` }}>A</span>
             </button>
           ))}
-          <button className="text-fx-more" onClick={() => pick('format-text-effects')}>
+          {PARTS.map(({ section, label, icon }) => (
+            <button
+              key={section}
+              className="text-fx-more"
+              data-part={section}
+              onClick={() => pick('text-effects-pane', section)}
+            >
+              <WordIcon name={icon} />
+              {t(label)}…
+            </button>
+          ))}
+          <button className="text-fx-more all" onClick={() => pick('text-effects-pane')}>
+            <WordIcon name="textEffects" />
             {t('ribbonTextEffects')}…
           </button>
         </div>

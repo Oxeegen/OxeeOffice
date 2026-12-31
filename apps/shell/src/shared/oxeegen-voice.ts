@@ -11,14 +11,19 @@
  * reach it through hooks marked "OxeeOffice brand hook".
  */
 
-import { OXEEGEN_DEFAULT_BASE_URL, oxeegenLayerEnabled } from '@genoffice/ai-provider/browser'
+import {
+  OXEEGEN_DEFAULT_BASE_URL,
+  OXEEGEN_TTS_MODEL,
+  oxeegenLayerEnabled,
+  oxeegenVoiceFor,
+  replyLang,
+} from '@genoffice/ai-provider/browser'
 import type { VoiceModelChoice } from './voice-models'
 import type { VoiceModelBlock, VoiceModelSettings } from './voice-shell-api'
 
 /** English, French, Spanish, Italian, Portuguese and Hindi verified (2026-12-21); a clip takes 0.2-0.4 s. */
 export const OXEEGEN_STT_MODEL = 'voxee-stt'
-/** The larger voxee-tts answered HTTP 500 to every request on 2026-12-21. */
-export const OXEEGEN_TTS_MODEL = 'voxee-tts-mini'
+export { OXEEGEN_TTS_MODEL, replyLang }
 
 /**
  * Vocabulary for the recognizer. Upstream's hint is written in Chinese and turned
@@ -48,88 +53,13 @@ export function oxeegenVoiceProviders(
 
 // ── Voices ──────────────────────────────────────────────────────────────────
 
-/** Languages voxee-tts-mini reads well; German, Japanese and Chinese came out garbled. */
-const VOICES: Readonly<Record<string, string>> = {
-  en: 'af_heart',
-  fr: 'ff_siwis',
-  es: 'ef_dora',
-  it: 'if_sara',
-  pt: 'pf_dora',
-  hi: 'hf_alpha',
-}
-
-const SCRIPTS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/[\u3040-\u30ff]/, 'ja'],
-  [/[\uac00-\ud7af]/, 'ko'],
-  [/[\u4e00-\u9fff]/, 'zh'],
-  [/[\u0900-\u097f]/, 'hi'],
-  [/[\u0400-\u04ff]/, 'ru'],
-  [/[\u0600-\u06ff]/, 'ar'],
-  [/[\u0590-\u05ff]/, 'he'],
-  [/[\u0e00-\u0e7f]/, 'th'],
-]
-
-const words = (list: string): ReadonlySet<string> => new Set(list.split(' '))
-/** Small words that tell the Latin-script languages apart in one short sentence. */
-const COMMON: ReadonlyArray<readonly [string, ReadonlySet<string>]> = [
-  [
-    'en',
-    words(
-      "the is are was and of to in it i i've your you now with this that has have there for on",
-    ),
-  ],
-  [
-    'fr',
-    words(
-      "le la les un une des du est sont et j'ai dans avec votre vos vous sur pour ce cette que il elle maintenant au aux pas",
-    ),
-  ],
-  [
-    'es',
-    words('el la los las un una es está son y he en con su sus para que ahora del al se no hay'),
-  ],
-  [
-    'it',
-    words('il lo la i gli le un una è sono e ho nel nella con per che ora del della di si non'),
-  ],
-  [
-    'pt',
-    words('o a os as um uma é está são e em no na com para que agora do da seu sua não há foi'),
-  ],
-  [
-    'de',
-    words(
-      'der die das ein eine ist sind und ich habe in im mit für dass jetzt den dem ihr nicht wurde auf',
-    ),
-  ],
-]
-
-/** The language a spoken reply is written in; `fallback` (the app's language) when it does not say. */
-export function replyLang(text: string, fallback = 'en'): string {
-  const script = SCRIPTS.find(([pattern]) => pattern.test(text))
-  if (script) return script[1]
-  const said =
-    text
-      .toLowerCase()
-      .replace(/\u2019/g, "'")
-      .match(/[\p{L}']+/gu) ?? []
-  const scores = COMMON.map(
-    ([lang, common]) => [lang, said.filter((word) => common.has(word)).length] as const,
-  )
-  const best = Math.max(...scores.map(([, score]) => score))
-  const leaders = scores.filter(([, score]) => score === best).map(([lang]) => lang)
-  const home = fallback.toLowerCase().split('-')[0]!
-  if (best === 0) return home
-  return leaders.includes(home) ? home : leaders[0]!
-}
-
 /** Whether Oxeegen has a voice for this reply; the computer's own voice reads the others. */
 export function oxeegenCanSpeak(
   settings: VoiceModelSettings,
   text: string,
   uiLang: string,
 ): boolean {
-  return oxeegenVoiceChoice(settings)?.tts !== 'oxeegen' || replyLang(text, uiLang) in VOICES
+  return oxeegenVoiceChoice(settings)?.tts !== 'oxeegen' || oxeegenVoiceFor(replyLang(text, uiLang)) !== null
 }
 
 // ── Endpoints ───────────────────────────────────────────────────────────────
@@ -163,7 +93,7 @@ export function oxeegenSpeechSettings(
               baseUrl,
               apiKey,
               model: OXEEGEN_TTS_MODEL,
-              voice: VOICES[replyLang(reply, uiLang)] ?? VOICES.en!,
+              voice: oxeegenVoiceFor(replyLang(reply, uiLang)) ?? oxeegenVoiceFor('en')!,
             },
           },
         }

@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import {
   Dropdown,
+  RibbonAiButton,
   RibbonCollapseButton,
   RibbonEdgeScroll,
   RibbonExpandButton,
@@ -12,6 +13,7 @@ import {
 } from '@genoffice/ui'
 import { RibbonGroup } from '@genoffice/ui/ribbon-group'
 import { RIBBON_GROUP_LABELS } from '@genoffice/ui/ribbon-group-labels'
+import { OfficeGlyph, type OfficeGlyphName } from '@genoffice/ui/office-glyphs'
 import { useI18n } from '../i18n/locale'
 import {
   MARKDOWN_THEME_IDS,
@@ -24,7 +26,7 @@ import type { StringKey } from '../i18n/locale'
 import { GensparkMark } from '../ai/AiPanel'
 import { uiOp, type BlockType, type ListKind, type StylableMark } from '../editor/ops'
 import { installRibbonFit } from './ribbon-fit'
-import { IconCaret, IconCheck, IconRedo, IconSave, IconUndo } from './icons'
+import { IconCaret, IconRedo, IconSave, IconUndo } from './icons'
 import { DocsIcon, FL_STACK, MdFluentIcon, MdIcon } from './md-ribbon-icons'
 import { shortcutTip, MD_KEYS } from './md-shortcuts'
 
@@ -167,15 +169,26 @@ function AiFeatureIcon({ kind }: { kind: 'summarize' | 'polish' | 'tidy' | 'mind
 }
 
 /**
- * The current item's check in a ribbon menu: Docs' menu check (its icon
- * library's IconCheck) standing in the leading slot, where Docs' font name and
- * size menus put theirs, so the labels stay aligned whichever item is checked.
+ * A theme row's glyph: a small page in that theme's own paper, ink and link
+ * colours. `data-preview` puts it in the theme's variable block
+ * (markdown-themes.css), so the colours have one definition.
  */
-function MenuCheck() {
+function ThemePreview({ id }: { id: BuiltinMarkdownTheme }) {
   return (
-    <span className="md-theme-check" aria-hidden="true">
-      <IconCheck size={14} />
-    </span>
+    <svg
+      className="md-theme-preview"
+      data-preview={id}
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <rect className="md-theme-preview-paper" x="1.5" y="1.5" width="13" height="13" rx="1.5" />
+      <path className="md-theme-preview-ink" d="M4.5 5h5M4.5 8h7" />
+      <path className="md-theme-preview-link" d="M4.5 11h4" />
+    </svg>
   )
 }
 
@@ -223,7 +236,11 @@ function ThemePicker({
         <DocsIcon name="designThemes" />
       </BigBtn>
       {open && (
-        <div className="md-theme-menu" role="menu" aria-label={t('mdThemeTitle')}>
+        <div
+          className="layout-menu rb-icon-menu layout-menu-scroll md-theme-menu"
+          role="menu"
+          aria-label={t('mdThemeTitle')}
+        >
           {(
             [
               'default',
@@ -235,18 +252,18 @@ function ThemePicker({
               type="button"
               role="menuitemradio"
               aria-checked={mdTheme === id}
-              className={`md-theme-item${mdTheme === id ? ' on' : ''}`}
+              className={`md-theme-item${mdTheme === id ? ' active' : ''}`}
               onClick={() => {
                 setOpen(false)
                 if (id !== mdTheme) onPick(id)
               }}
             >
-              {mdTheme === id && <MenuCheck />}
-              {id === 'default' ? t('mdThemeDefault') : MARKDOWN_THEME_LABELS[id]}
+              <ThemePreview id={id} />
+              <b>{id === 'default' ? t('mdThemeDefault') : MARKDOWN_THEME_LABELS[id]}</b>
             </button>
           ))}
           {userThemes.length > 0 && (
-            <div className="md-theme-section" role="presentation">
+            <div className="layout-menu-head md-theme-section" role="presentation">
               {t('mdThemeUserSection')}
             </div>
           )}
@@ -256,19 +273,20 @@ function ThemePicker({
               type="button"
               role="menuitemradio"
               aria-checked={mdTheme === theme.id}
-              className={`md-theme-item${mdTheme === theme.id ? ' on' : ''}`}
+              className={`md-theme-item${mdTheme === theme.id ? ' active' : ''}`}
               onClick={() => {
                 setOpen(false)
                 if (theme.id !== mdTheme) onPick(theme.id)
               }}
             >
-              {mdTheme === theme.id && <MenuCheck />}
-              {theme.name}
+              {/* the list carries no colours of a user's file, so its page stays plain */}
+              <OfficeGlyph name="pagePortrait" />
+              <b>{theme.name}</b>
             </button>
           ))}
           {onOpenFolder && (
             <>
-              <div className="md-theme-sep" role="separator" />
+              <div className="rb-menu-sep" role="separator" />
               <button
                 type="button"
                 role="menuitem"
@@ -278,7 +296,8 @@ function ThemePicker({
                   onOpenFolder()
                 }}
               >
-                {t('mdThemeOpenFolder')}
+                <MdIcon name="themesFolder" />
+                <b>{t('mdThemeOpenFolder')}</b>
               </button>
             </>
           )}
@@ -305,12 +324,16 @@ function PageSizePicker({
   useDismissablePopover(open, () => setOpen(false), {
     inside: () => [wrapRef.current],
   })
-  const items: Array<{ id: MarkdownPageSize; label: string }> = [
-    { id: 'auto', label: t('mdPageSizeAuto') },
-    { id: 'a4', label: `A4 · ${t('mdPageSizePortrait')}` },
-    { id: 'a4-landscape', label: `A4 · ${t('mdPageSizeLandscape')}` },
-    { id: 'letter', label: `Letter · ${t('mdPageSizePortrait')}` },
-    { id: 'letter-landscape', label: `Letter · ${t('mdPageSizeLandscape')}` },
+  const items: Array<{ id: MarkdownPageSize; label: string; glyph: OfficeGlyphName }> = [
+    { id: 'auto', label: t('mdPageSizeAuto'), glyph: 'layoutSize' },
+    { id: 'a4', label: `A4 · ${t('mdPageSizePortrait')}`, glyph: 'pagePortrait' },
+    { id: 'a4-landscape', label: `A4 · ${t('mdPageSizeLandscape')}`, glyph: 'pageLandscape' },
+    { id: 'letter', label: `Letter · ${t('mdPageSizePortrait')}`, glyph: 'pagePortrait' },
+    {
+      id: 'letter-landscape',
+      label: `Letter · ${t('mdPageSizeLandscape')}`,
+      glyph: 'pageLandscape',
+    },
   ]
   return (
     <div className="md-theme-wrap" data-fit-row ref={wrapRef}>
@@ -325,21 +348,25 @@ function PageSizePicker({
         <DocsIcon name="layoutSize" />
       </BigBtn>
       {open && (
-        <div className="md-theme-menu" role="menu" aria-label={t('mdPageSizeTitle')}>
-          {items.map(({ id, label }) => (
+        <div
+          className="layout-menu rb-icon-menu layout-menu-scroll md-theme-menu"
+          role="menu"
+          aria-label={t('mdPageSizeTitle')}
+        >
+          {items.map(({ id, label, glyph }) => (
             <button
               key={id}
               type="button"
               role="menuitemradio"
               aria-checked={mdPageSize === id}
-              className={`md-theme-item${mdPageSize === id ? ' on' : ''}`}
+              className={`md-theme-item${mdPageSize === id ? ' active' : ''}`}
               onClick={() => {
                 setOpen(false)
                 if (id !== mdPageSize) onPick(id)
               }}
             >
-              {mdPageSize === id && <MenuCheck />}
-              {label}
+              <OfficeGlyph name={glyph} size={16} />
+              <b>{label}</b>
             </button>
           ))}
         </div>
@@ -537,13 +564,12 @@ function AiSplit({
         <IconCaret />
       </button>
       {open && (
-        <div className="rb-drop-menu md-ai-menu" role="menu" aria-label="Genspark">
+        <div className="layout-menu rb-icon-menu md-ai-menu" role="menu" aria-label="Genspark">
           {presets.map((p) => (
             <button
               key={p.kind}
               type="button"
               role="menuitem"
-              className="md-ai-menu-item"
               disabled={presetsOff}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
@@ -552,7 +578,7 @@ function AiSplit({
               }}
             >
               <AiFeatureIcon kind={p.kind} />
-              {p.label}
+              <b>{p.label}</b>
             </button>
           ))}
         </div>
@@ -706,6 +732,13 @@ export function Ribbon({
     <div className={`ribbon ${collapse.rootClass}`} ref={collapse.rootRef}>
       {/* quick-access row above the toolbar: AutoSave / save / undo / redo / find, in Office order */}
       <div className="ribbon-tabs">
+        <RibbonAiButton
+          state={collapse}
+          open={aiOpen}
+          tip={t('aiOpenAssistant')}
+          disabled={disabled}
+          onToggle={onToggleAi}
+        />
         <label className={`autosave-toggle${autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>
           <span className="autosave-text">{t('autoSave')}</span>
           <span className="autosave-knob" />

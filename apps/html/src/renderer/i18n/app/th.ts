@@ -162,7 +162,9 @@ export const th = {
   imageResetSize: 'รีเซ็ตขนาด',
   imageCutoutTolerance: 'ค่าความคลาดเคลื่อน',
   imageCutoutHint:
-    'สุ่มตัวอย่างสีพื้นหลังจากขอบรูปภาพโดยอัตโนมัติ ยิ่งค่าความคลาดเคลื่อนมาก สีที่ใกล้เคียงจะถูกเอาออกมากขึ้น ตัวอย่างปัจจุบันเอาพิกเซลออกแล้วประมาณ {pct}%',
+    'สุ่มตัวอย่างสีพื้นหลังจากขอบรูปภาพโดยอัตโนมัติ ยิ่งค่าความคลาดเคลื่อนมาก สีที่ใกล้เคียงจะถูกเอาออกมากขึ้น',
+  imageCutoutRemoved: ' ตัวอย่างปัจจุบันเอาพิกเซลออกแล้วประมาณ {pct}%',
+  imageCutoutAlmostAll: 'รูปภาพเกือบทั้งหมดจะถูกเอาออก ลองลดค่าความคลาดเคลื่อน',
   imageCropHint:
     'ลากจุดจับหรือย้ายกรอบเพื่อเลือกพื้นที่ที่จะเก็บไว้ กด Enter เพื่อนำไปใช้ Esc เพื่อยกเลิก',
   imageApply: 'นำไปใช้',
@@ -178,4 +180,15 @@ export const th = {
   presentNewTab: 'แท็บใหม่',
   base64Badge: '[ข้อมูล Base64 · {size}]',
   base64Tooltip: 'ข้อมูล Base64 (ประมาณ {size})',
+  startTitle: 'เริ่มด้วยตัวเอง',
+  startBlank: 'หน้าว่าง',
+  startBlankHint: 'สร้างตั้งแต่ต้น',
+  startPasteHtml: 'วาง HTML',
+  startPasteHtmlHint: 'เปลี่ยนโค้ดที่คัดลอกเป็นหน้าเว็บ',
+  startOpenFile: 'เปิดไฟล์',
+  startOpenFileHint: 'ทำงานต่อจากไฟล์ที่มีอยู่',
+  startPasteEmpty: 'คัดลอกโค้ด HTML ก่อน แล้วเลือกวาง HTML',
+  canvasAwaitAnswer: 'AI กำลังรอคำตอบจากคุณ',
+  canvasAwaitConfirm: 'แผนกำลังรอการยืนยันจากคุณ',
+  canvasWriting: 'กำลังสร้างหน้า',
 } satisfies Record<keyof typeof zh, string>

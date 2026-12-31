@@ -163,7 +163,9 @@ export const ms = {
   imageResetSize: 'Set Semula Saiz',
   imageCutoutTolerance: 'Toleransi',
   imageCutoutHint:
-    'Warna latar belakang disampel daripada tepi imej; toleransi yang lebih tinggi mengalih keluar lebih banyak warna yang serupa. Kira-kira {pct}% piksel dialih keluar dalam pratonton ini.',
+    'Warna latar belakang disampel daripada tepi imej; toleransi yang lebih tinggi mengalih keluar lebih banyak warna yang serupa.',
+  imageCutoutRemoved: ' Kira-kira {pct}% piksel dialih keluar dalam pratonton ini.',
+  imageCutoutAlmostAll: 'Hampir keseluruhan imej akan dialih keluar; kurangkan toleransi.',
   imageCropHint:
     'Seret pemegang atau alihkan kotak untuk memilih kawasan yang hendak dikekalkan; Enter untuk menggunakan, Esc untuk membatalkan',
   imageApply: 'Guna',
@@ -179,4 +181,15 @@ export const ms = {
   presentNewTab: 'Tab baharu',
   base64Badge: '[data Base64 · {size}]',
   base64Tooltip: 'Data Base64 (~{size})',
+  startTitle: 'Mulakan sendiri',
+  startBlank: 'Halaman kosong',
+  startBlankHint: 'Bina dari kosong',
+  startPasteHtml: 'Tampal HTML',
+  startPasteHtmlHint: 'Jadikan kod yang disalin sebuah halaman',
+  startOpenFile: 'Buka fail',
+  startOpenFileHint: 'Sambung fail sedia ada',
+  startPasteEmpty: 'Salin kod HTML dahulu, kemudian pilih Tampal HTML',
+  canvasAwaitAnswer: 'AI sedang menunggu jawapan anda',
+  canvasAwaitConfirm: 'Pelan menunggu pengesahan anda',
+  canvasWriting: 'Membina halaman',
 } satisfies Record<keyof typeof zh, string>

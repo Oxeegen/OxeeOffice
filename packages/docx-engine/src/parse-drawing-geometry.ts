@@ -130,7 +130,10 @@ export function lineBoxOf(
     box.borderPattern = { prst: pattern, ...(bg ? { bg } : {}) }
   }
   const dash = attrsOf(findChild(ln ?? {}, 'a:prstDash') ?? {})['val']
-  if (dash && dash !== 'solid') box.borderDash = /dot/i.test(dash) ? 'dotted' : 'dashed'
+  if (dash && dash !== 'solid') {
+    box.borderDash = /dot/i.test(dash) ? 'dotted' : 'dashed'
+    box.borderDashStyle = dash
+  }
   const arrowEnd = (name: string): boolean => {
     const type = attrsOf(findChild(ln ?? {}, name) ?? {})['type']
     return !!type && type !== 'none'
@@ -148,6 +151,11 @@ export function lineBoxOf(
         : head || tail
           ? 'lineArrow'
           : 'line'
+  // a bent or curved connector has no kind of its own for its arrows
+  if (box.prst === 'lineBent' || box.prst === 'lineCurved') {
+    const ends = ln ? lineEndsOf(ln) : undefined
+    if (ends) box.lineEnds = ends
+  }
   const xfrm = findChild(spPr, 'a:xfrm')
   const xfrmAttrs = attrsOf(xfrm ?? {})
   const ext = findChild(xfrm ?? {}, 'a:ext')
@@ -195,6 +203,7 @@ export function lineBoxOf(
     delete box.flipV
     if (fh) box.flipH = true
     if (fv) box.flipV = true
+    box.lineHeadOnly = true
   }
   box.insetTopPx = 0
   box.insetRightPx = 0
@@ -235,47 +244,58 @@ const PRST_CLR_HEX: Record<string, string> = {
   gray: '808080',
 }
 
-/** one a:gs stop -> sRGB triple (srgbClr/sysClr/prstClr or theme-resolved schemeClr, lumMod/lumOff applied) */
+/** one a:gs stop -> sRGB triple (srgbClr/sysClr/prstClr or theme-resolved schemeClr, its lumMod/lumOff/shade/tint applied) */
 function gradStopRgb(gs: XNode, theme?: ThemeColors | null): number[] | null {
-  const srgb = attrsOf(findChild(gs, 'a:srgbClr') ?? {})['val']
-  let base: string | undefined = srgb
+  let color = findChild(gs, 'a:srgbClr')
+  let base: string | undefined = attrsOf(color ?? {})['val']
   if (!base) {
-    const sys = findChild(gs, 'a:sysClr')
-    if (sys) {
+    color = findChild(gs, 'a:sysClr')
+    if (color) {
       // Word writes the resolved system color into lastClr
-      const a = attrsOf(sys)
+      const a = attrsOf(color)
       base = a['lastClr'] ?? (a['val'] === 'windowText' ? '000000' : 'FFFFFF')
     }
   }
   if (!base) {
-    const prst = findChild(gs, 'a:prstClr')
-    if (prst) base = PRST_CLR_HEX[attrsOf(prst)['val'] ?? '']
+    color = findChild(gs, 'a:prstClr')
+    if (color) base = PRST_CLR_HEX[attrsOf(color)['val'] ?? '']
   }
-  const scheme = base ? undefined : findChild(gs, 'a:schemeClr')
-  if (!base && scheme) {
-    const slot = SCHEME_CLR_SLOTS[attrsOf(scheme)['val'] ?? '']
-    if (!slot) return null
-    base = (theme?.[slot] as string | undefined) ?? DEFAULT_THEME_COLORS[slot]
+  if (!base) {
+    color = findChild(gs, 'a:schemeClr')
+    if (color) {
+      const slot = SCHEME_CLR_SLOTS[attrsOf(color)['val'] ?? '']
+      if (!slot) return null
+      base = (theme?.[slot] as string | undefined) ?? DEFAULT_THEME_COLORS[slot]
+    }
   }
   const baseTrimmed = (base ?? '').trim()
   if (!baseTrimmed || !/^[0-9A-Fa-f]{6}$/.test(baseTrimmed)) return null
   let rgb = [0, 2, 4].map((i) => parseInt(baseTrimmed.slice(i, i + 2), 16))
-  if (scheme) {
+  if (color) {
     const pct = (name: string): number | null => {
-      const v = parseInt(attrsOf(findChild(scheme, name) ?? {})['val'] ?? '', 10)
+      const v = parseInt(attrsOf(findChild(color, name) ?? {})['val'] ?? '', 10)
       return Number.isFinite(v) ? Math.min(100000, Math.max(0, v)) / 100000 : null
     }
     const lumMod = pct('a:lumMod')
     if (lumMod !== null) rgb = rgb.map((c) => c * lumMod)
     const lumOff = pct('a:lumOff')
     if (lumOff !== null) rgb = rgb.map((c) => c + 255 * lumOff)
+    // Office mixes a shade toward black and a tint toward white in linear light
     const shade = pct('a:shade')
-    if (shade !== null) rgb = rgb.map((c) => c * shade)
+    if (shade !== null) rgb = rgb.map((c) => fromLinear(toLinear(c) * shade))
     const tint = pct('a:tint')
-    if (tint !== null) rgb = rgb.map((c) => c * tint + 255 * (1 - tint))
+    if (tint !== null) rgb = rgb.map((c) => fromLinear(toLinear(c) * tint + (1 - tint)))
   }
   return rgb
 }
+
+const toLinear = (c: number): number => {
+  const v = c / 255
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+}
+
+const fromLinear = (v: number): number =>
+  255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
 
 /** color-bearing node (a:solidFill / a:fillRef / a:lnRef …) → hex without '#' */
 export function colorNodeHex(
@@ -605,6 +625,49 @@ export function gradFillApproxHex(spPr: XNode, theme?: ThemeColors | null): stri
     .join('')
 }
 
+/** a:gradFill with its stops, in the terms of a text gradient */
+export function shapeGradientOf(
+  spPr: XNode,
+  theme?: ThemeColors | null,
+): TextboxDisplay['fillGradient'] {
+  const grad = findChild(spPr, 'a:gradFill')
+  const gsLst = findChild(grad ?? {}, 'a:gsLst')
+  if (!grad || !gsLst) return undefined
+  const stops: TextFillStop[] = []
+  for (const gs of childrenOf(gsLst)) {
+    if (nameOf(gs) !== 'a:gs') continue
+    const rgb = gradStopRgb(gs, theme)
+    const pos = parseInt(attrsOf(gs)['pos'] ?? '', 10)
+    if (!rgb || !(pos >= 0)) continue
+    const alpha = solidFillAlpha(gs)
+    stops.push({
+      pos: Math.min(1, pos / 100000),
+      color: rgbHex(rgb),
+      ...(alpha !== undefined ? { alpha } : {}),
+    })
+  }
+  if (stops.length === 0) return undefined
+  stops.sort((a, b) => a.pos - b.pos)
+  const lin = attrsOf(findChild(grad, 'a:lin') ?? {})
+  const ang = parseInt(lin['ang'] ?? '', 10)
+  const scaled = lin['scaled'] === '1' || lin['scaled'] === 'true'
+  const pathNode = findChild(grad, 'a:path')
+  const path = attrsOf(pathNode ?? {})['path']
+  const spreads = path === 'circle' || path === 'rect' || path === 'shape'
+  const rectNode = spreads ? findChild(pathNode!, 'a:fillToRect') : undefined
+  const side = (name: string) => parseInt(attrsOf(rectNode ?? {})[name] ?? '0', 10) || 0
+  const rect = rectNode && { l: side('l'), t: side('t'), r: side('r'), b: side('b') }
+  const centred = !!rect && [rect.l, rect.t, rect.r, rect.b].every((v) => v === 50000)
+  return {
+    kind: 'gradient',
+    stops,
+    angleDeg: !spreads && Number.isFinite(ang) ? Math.round(ang / 600) / 100 : 0,
+    ...(scaled && !spreads ? { scaled } : {}),
+    ...(spreads ? { path } : {}),
+    ...(rect && !centred ? { fillToRect: rect } : {}),
+  }
+}
+
 /** sRGB triple → hex without '#' */
 function rgbHex(rgb: number[]): string {
   return rgb
@@ -646,6 +709,16 @@ function w14ColorRgb(node: XNode, theme?: ThemeColors | null): number[] | null {
   const satMod = pct('w14:satMod')
   if (satMod !== null && satMod !== 1) rgb = saturationModulate(rgb, satMod)
   return rgb
+}
+
+/** the colour Office's glow presets make of an accent colour (hex without '#'): 175% of its saturation */
+export function glowPresetColor(accent: string): string {
+  return rgbHex(
+    saturationModulate(
+      [0, 2, 4].map((i) => parseInt(accent.slice(i, i + 2), 16)),
+      1.75,
+    ),
+  )
 }
 
 /** HSL saturation modulation (a:satMod / w14:satMod semantics, clamped) */
@@ -832,12 +905,7 @@ export function w14TextOutlineOf(rPr: XNode, theme?: ThemeColors | null): TextOu
   if (!rgb) return undefined
   const widthEmu = parseInt(attrsOf(outline)['w14:w'] ?? '', 10)
   if (!(widthEmu > 0)) return undefined
-  const colorNode = findChild(solid, 'w14:srgbClr') ?? findChild(solid, 'w14:schemeClr')
-  const alphaRaw = parseInt(
-    attrsOf(findChild(colorNode ?? {}, 'w14:alpha') ?? {})['w14:val'] ?? '',
-    10,
-  )
-  const alpha = alphaRaw >= 0 && alphaRaw < 100000 ? alphaRaw / 100000 : undefined
+  const alpha = w14OpacityOf(solid)
   return {
     color: rgbHex(rgb),
     widthPt: Math.round((widthEmu / 12700) * 100) / 100,
@@ -852,12 +920,7 @@ export function w14GlowOf(rPr: XNode, theme?: ThemeColors | null): TextGlow | un
   const rgb = w14ColorRgb(glow, theme)
   const radEmu = parseInt(attrsOf(glow)['w14:rad'] ?? '', 10)
   if (!rgb || !(radEmu > 0)) return undefined
-  const colorNode = findChild(glow, 'w14:srgbClr') ?? findChild(glow, 'w14:schemeClr')
-  const alphaRaw = parseInt(
-    attrsOf(findChild(colorNode ?? {}, 'w14:alpha') ?? {})['w14:val'] ?? '',
-    10,
-  )
-  const alpha = alphaRaw >= 0 && alphaRaw < 100000 ? alphaRaw / 100000 : undefined
+  const alpha = w14OpacityOf(glow)
   return {
     color: rgbHex(rgb),
     radiusPt: Math.round((radEmu / 12700) * 100) / 100,
@@ -873,20 +936,27 @@ export function w14ShadowOf(rPr: XNode, theme?: ThemeColors | null): TextShadow 
   if (!rgb) return undefined
   const attrs = attrsOf(shadow)
   const emu = (name: string) => parseInt(attrs[name] ?? '', 10) || 0
-  const colorNode = findChild(shadow, 'w14:srgbClr') ?? findChild(shadow, 'w14:schemeClr')
-  const alphaRaw = parseInt(
-    attrsOf(findChild(colorNode ?? {}, 'w14:alpha') ?? {})['w14:val'] ?? '',
-    10,
-  )
-  const alpha = alphaRaw >= 0 && alphaRaw < 100000 ? alphaRaw / 100000 : undefined
+  const alpha = w14OpacityOf(shadow)
+  const scale = (name: string) => parseInt(attrs[name] ?? '', 10) || 100000
+  const shape = {
+    sx: scale('w14:sx'),
+    sy: scale('w14:sy'),
+    kx: emu('w14:kx'),
+    ky: emu('w14:ky'),
+    algn: attrs['w14:algn'] ?? 'b',
+  }
   return {
     color: rgbHex(rgb),
     ...(alpha !== undefined ? { alpha } : {}),
     blurPt: Math.round((emu('w14:blurRad') / 12700) * 100) / 100,
     distPt: Math.round((emu('w14:dist') / 12700) * 100) / 100,
     dirDeg: Math.round(emu('w14:dir') / 60000),
+    ...(shape.sx !== 100000 || shape.sy !== 100000 || shape.kx || shape.ky ? { shape } : {}),
   }
 }
+
+/** the opacity Office's reflections fade out to, unless they say another */
+export const REFLECTION_END_ALPHA = 0.003
 
 /** w14:reflection (alphas and positions in 1000ths of a percent, blur and distance in EMU) */
 export function w14ReflectionOf(rPr: XNode): TextReflection | undefined {
@@ -896,12 +966,15 @@ export function w14ReflectionOf(rPr: XNode): TextReflection | undefined {
   const num = (name: string) => parseInt(attrs[name] ?? '', 10) || 0
   const startAlpha = num('w14:stA') / 100000
   const endPos = num('w14:endPos') / 100000
+  const endAlpha = Math.min(1, Math.max(0, num('w14:endA') / 100000))
   if (!(startAlpha > 0) || !(endPos > 0)) return undefined
   return {
     startAlpha: Math.min(1, startAlpha),
     endPos: Math.min(1, endPos),
+    ...(endAlpha !== REFLECTION_END_ALPHA ? { endAlpha } : {}),
     blurPt: Math.round((num('w14:blurRad') / 12700) * 100) / 100,
-    distPt: Math.round((num('w14:dist') / 12700) * 100) / 100,
+    // Office's own offsets, 29997 and 60007, are no hundredths of a point
+    distPt: Math.round((num('w14:dist') / 12700) * 1e5) / 1e5,
   }
 }
 

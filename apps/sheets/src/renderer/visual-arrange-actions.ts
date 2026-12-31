@@ -20,6 +20,8 @@ import {
 } from './edit-journal'
 import { floatCellPicture } from './cell-image-float'
 import { t } from './i18n/locale'
+import { oleOpenNotice } from './ole-visual'
+import { showToast } from './toast-bus'
 import {
   captureVisualJournal,
   projectVisualEdits,
@@ -69,6 +71,7 @@ export interface VisualArrangeContext {
   /// Reinstalls the in-cell picture overlays after a session embed.
   refreshCellImages: (state: LazyWorkbookState) => void
   viewImage: (dataUrl: string) => void
+  openPicturePane: (visualId: string) => void
 }
 
 /// Pixel size of the frame the dialog edits (unzoomed sheet pixels).
@@ -137,7 +140,7 @@ export function handleVisualCommand(
       const ids = selectedVisualIds().includes(visualId) ? selectedVisualIds() : [visualId]
       for (const id of ids) ctx.shapeEditRef.current(id, { remove: true })
       clearVisualSelection()
-    } else if (group !== 'view') {
+    } else if (group !== 'view' && group !== 'format-picture') {
       ctx.setMessage(t('appVisualNotEditable'))
     }
     return true
@@ -164,8 +167,14 @@ export function handleVisualCommand(
       else ctx.shapeEditRef.current(visualId, { remove: true })
       return true
     }
+    case 'format-picture':
+      if (visual.kind === 'image') ctx.openPicturePane(visual.id)
+      return true
     case 'view':
       if (visual.kind === 'image') void viewPicture(ctx, state, visual)
+      return true
+    case 'open-object':
+      if (visual.kind === 'ole') void openEmbeddedObject(state, visual)
       return true
     case 'embed-in-cell':
       void embedVisualInCell(ctx, runtime, state, visual)
@@ -619,6 +628,37 @@ async function viewPicture(
   if (source === null) return
   const shown = visual.crop ? await cropDataUrl(source, visual.crop) : source
   if (request === viewRequest) ctx.viewImage(shown)
+}
+
+let openingObject = false
+
+/// One at a time: a second double-click must not stack the main process's questions.
+async function openEmbeddedObject(
+  state: LazyWorkbookState,
+  visual: WorkbookVisualObject,
+): Promise<void> {
+  if (openingObject) return
+  openingObject = true
+  try {
+    const notice = oleOpenNotice(
+      await window.desktopApi.openEmbeddedObject({
+        sessionId: state.file.sessionId,
+        visualId: visual.id,
+        labels: {
+          ask: t('appObjectOpenAsk'),
+          warn: t('appObjectOpenWarn'),
+          open: t('appObjectOpenBtn'),
+          cancel: t('appCancel'),
+          blocked: t('appObjectFileBlocked'),
+        },
+      }),
+    )
+    if (notice) showToast(t(notice), 'info')
+  } catch {
+    showToast(t('appObjectNotOpened'), 'info')
+  } finally {
+    openingObject = false
+  }
 }
 
 /// The viewer shows what the sheet shows: cropped-away pixels stay hidden.

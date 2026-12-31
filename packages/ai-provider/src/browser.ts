@@ -38,7 +38,12 @@ export {
 export type { ResolvedCustomProfile } from './custom-profile'
 export { isOpenAiChatModel, liveModelList } from './live-models'
 export { AI_WATCHDOG_MAX_TIMEOUT_MS } from './watchdog'
-export { endpointSupportsVision, getProviderAdapter, modelLacksVision } from './registry'
+export {
+  endpointSupportsVision,
+  getProviderAdapter,
+  isUnsupportedImageInputError,
+  modelLacksVision,
+} from './registry'
 export { thinkingShapeFor, type ThinkingEffort, type ThinkingShape } from './thinking-effort'
 // OxeeOffice brand hook: Oxee models' effort levels (composer chip, Settings)
 export {
@@ -64,3 +69,11 @@ export {
   oxeegenLayerEnabled,
   oxeegenRoleSettings,
 } from './oxeegen'
+export {
+  OXEEGEN_TTS_MODEL,
+  OXEEGEN_VOICES,
+  oxeegenSpeechTurn,
+  oxeegenVoiceFor,
+  replyLang,
+  type OxeegenVoice,
+} from './oxeegen-voices'

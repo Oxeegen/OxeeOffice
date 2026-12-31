@@ -164,7 +164,9 @@ export const en = {
   imageResetSize: 'Reset Size',
   imageCutoutTolerance: 'Tolerance',
   imageCutoutHint:
-    'Background colors are sampled from the image edges; a higher tolerance removes more similar colors. About {pct}% of pixels removed in this preview.',
+    'Background colors are sampled from the image edges; a higher tolerance removes more similar colors.',
+  imageCutoutRemoved: ' About {pct}% of pixels removed in this preview.',
+  imageCutoutAlmostAll: 'Almost the whole picture would be removed; try a lower tolerance.',
   imageCropHint:
     'Drag the handles or move the box to choose the area to keep; Enter to apply, Esc to cancel',
   imageApply: 'Apply',
@@ -180,4 +182,15 @@ export const en = {
   presentNewTab: 'New tab',
   base64Badge: '[base64 · {size}]',
   base64Tooltip: 'Base64 payload (~{size})',
+  startTitle: 'Start on your own',
+  startBlank: 'Blank page',
+  startBlankHint: 'Build it from scratch',
+  startPasteHtml: 'Paste HTML',
+  startPasteHtmlHint: 'Turn copied code into a page',
+  startOpenFile: 'Open a file',
+  startOpenFileHint: 'Continue with a file you have',
+  startPasteEmpty: 'Copy some HTML code first, then choose Paste HTML',
+  canvasAwaitAnswer: 'Waiting for your answers to the AI’s questions',
+  canvasAwaitConfirm: 'Waiting for you to confirm the plan',
+  canvasWriting: 'Building the page',
 } satisfies Record<keyof typeof zh, string>

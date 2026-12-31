@@ -46,9 +46,22 @@ export interface EditCaret {
   select?: 'word'
 }
 
+/** A place in an open text: its paragraph, and the characters before it there */
+export interface TextPos {
+  para: number
+  at: number
+}
+
+export interface EditSelection {
+  anchor: TextPos
+  focus: TextPos
+}
+
 export interface EditingState {
   sourceId: string
   caret?: EditCaret
+  /** What to select, for an edit gone back into (editSelection) */
+  selection?: EditSelection
   groupId?: string
   replaceWith?: string
   /** Open with the whole text selected (F2, WordArt placeholder) */
@@ -129,6 +142,8 @@ export interface EditPointsState {
 export interface CutoutTargetState {
   sourceId: string
   dataUrl: string
+  /** of the picture as the slide already shows it */
+  size?: { width: number; height: number }
 }
 
 export interface ActionDialogState {
@@ -157,8 +172,10 @@ export interface RedactDialogState {
   sourceId: string | null
   /** Run-level mark on the saved text-edit selection */
   run: boolean
-  /** Starting label: the shape's name, or the text the selection covers */
-  seed: string
+  /** The shape's name, or the text the selection covers: for the dialog to show, never a label */
+  selection: string
+  /** Every label already used in the deck, so the default one is new */
+  usedLabels: string[]
 }
 
 /**
@@ -186,8 +203,9 @@ export interface ChartDataDialogInit {
 }
 
 /** App state bundle passed to every extracted action; refreshed each render. */
-/** Where the format pane opens: Size & Properties, Text Box, or a section of the shape's or the text's Effects */
-export type FormatSection = 'size' | 'textbox' | EffectPaneSection | `text-${EffectPaneSection}`
+/** Where the format pane opens: Size & Properties, Picture, Artistic Effects, Text Box, or a section of the shape's or the text's Effects */
+export type FormatSection =
+  'size' | 'picture' | 'artistic' | 'textbox' | EffectPaneSection | `text-${EffectPaneSection}`
 
 export interface ActionCtx {
   /** the context as it is now: what an action reads after it has waited for something */
@@ -379,7 +397,7 @@ export interface ActionCtx {
     id: string,
   ) => { node: RenderNode; groupId?: string; groups?: GroupRenderNode[] } | null
   groupIdOf: (id: string) => string | undefined
-  startEdit: (sourceId: string, caret?: { x: number; y: number }) => void
+  startEdit: (sourceId: string, caret?: { x: number; y: number }, selection?: EditSelection) => void
   undo: () => Promise<void>
   redo: () => Promise<void>
   onTransform: (

@@ -339,6 +339,7 @@ fn rejects_oversized_ranges() {
         show_row_col_headers: true,
         right_to_left: false,
         zoom_scale: None,
+        view_position: None,
         outline_level_row: 0,
         outline_level_col: 0,
         outline_summary_below: true,
@@ -909,6 +910,7 @@ fn omits_empty_sparklines_field_from_metadata_json() {
         show_row_col_headers: true,
         right_to_left: false,
         zoom_scale: None,
+        view_position: None,
         outline_level_row: 0,
         outline_level_col: 0,
         outline_summary_below: true,
@@ -1703,6 +1705,95 @@ fn parses_sheet_view_right_to_left() {
     let metadata = sessions.open(&path).unwrap();
     assert!(metadata.sheets[0].right_to_left);
     assert!(!metadata.sheets[1].right_to_left);
+}
+
+fn view_position_of(sheet_xml: &str) -> Option<SheetViewPosition> {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        ("xl/worksheets/sheet1.xml", sheet_xml),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    sessions.open(&path).unwrap().sheets.remove(0).view_position
+}
+
+fn worksheet_with(views: &str, tail: &str) -> String {
+    format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{views}<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>{tail}</worksheet>"#
+    )
+}
+
+#[test]
+fn reads_where_a_sheet_was_left() {
+    let plain = view_position_of(&worksheet_with(
+        r#"<sheetViews><sheetView tabSelected="1" topLeftCell="C41" workbookViewId="0"><selection activeCell="F46" sqref="F46:G48"/></sheetView></sheetViews>"#,
+        "",
+    ))
+    .unwrap();
+    assert_eq!(plain.top_left_cell.as_deref(), Some("C41"));
+    assert_eq!(plain.active_cell.as_deref(), Some("F46"));
+    assert_eq!(plain.sqref.as_deref(), Some("F46:G48"));
+    assert!(plain.tab_selected);
+
+    assert_eq!(
+        view_position_of(&worksheet_with(
+            r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews>"#,
+            ""
+        )),
+        None
+    );
+    assert_eq!(view_position_of(&worksheet_with("", "")), None);
+
+    let long = vec!["A1"; 900].join(" ");
+    let oversized = view_position_of(&worksheet_with(
+        &format!(
+            r#"<sheetViews><sheetView workbookViewId="0"><selection activeCell="A1" sqref="{long}"/></sheetView></sheetViews>"#
+        ),
+        "",
+    ))
+    .unwrap();
+    assert_eq!(oversized.active_cell.as_deref(), Some("A1"));
+    assert_eq!(oversized.sqref, None);
+}
+
+#[test]
+fn frozen_panes_give_the_scrolling_pane_and_its_selection() {
+    let frozen = view_position_of(&worksheet_with(
+        r#"<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="D30" activePane="bottomRight" state="frozen"/><selection pane="topRight" activeCell="B1" sqref="B1"/><selection pane="bottomLeft" activeCell="A3" sqref="A3"/><selection pane="bottomRight" activeCell="E35" sqref="E35:F36"/></sheetView></sheetViews>"#,
+        "",
+    ))
+    .unwrap();
+    assert_eq!(frozen.top_left_cell.as_deref(), Some("D30"));
+    assert_eq!(frozen.active_cell.as_deref(), Some("E35"));
+    assert_eq!(frozen.sqref.as_deref(), Some("E35:F36"));
+    assert!(!frozen.tab_selected);
+
+    // a split that is not frozen scrolls its top-left pane from the sheetView's own cell
+    let split = view_position_of(&worksheet_with(
+        r#"<sheetViews><sheetView topLeftCell="B7" workbookViewId="0"><pane ySplit="2000" topLeftCell="A40" activePane="bottomLeft" state="split"/><selection activeCell="B8" sqref="B8"/><selection pane="bottomLeft" activeCell="C44" sqref="C44"/></sheetView></sheetViews>"#,
+        "",
+    ))
+    .unwrap();
+    assert_eq!(split.top_left_cell.as_deref(), Some("B7"));
+    assert_eq!(split.active_cell.as_deref(), Some("C44"));
+}
+
+#[test]
+fn only_the_first_sheet_view_says_where_the_sheet_was_left() {
+    let position = view_position_of(&worksheet_with(
+        r#"<sheetViews><sheetView topLeftCell="A9" workbookViewId="0"/><sheetView topLeftCell="Z99" workbookViewId="1"><selection activeCell="Z99" sqref="Z99"/></sheetView></sheetViews>"#,
+        r#"<customSheetViews><customSheetView guid="{00000000-0000-0000-0000-000000000001}"><pane ySplit="1" topLeftCell="A77" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A77" sqref="A77"/></customSheetView></customSheetViews>"#,
+    ))
+    .unwrap();
+    assert_eq!(position.top_left_cell.as_deref(), Some("A9"));
+    assert_eq!(position.active_cell, None);
+    assert_eq!(position.sqref, None);
 }
 
 /// OpenXML-SDK writers leave a stale single-row dimension (A1:G1) behind;
@@ -2898,6 +2989,80 @@ fn bare_ole_object_falls_back_to_the_vml_shape() {
     assert_eq!(ole[0].fill_color, None);
     assert_eq!(ole[1].line_color.as_deref(), Some("#1F4E79"));
     assert_eq!(ole[1].fill_color, None);
+    // neither part is in this file
+    let out = tempfile::tempdir().unwrap();
+    let sheet = sessions
+        .ole_object(&metadata.session_id, &ole[0].id, out.path())
+        .unwrap();
+    assert_eq!(sheet.source, "none");
+    assert_eq!(sheet.prog_id, "Worksheet");
+}
+
+/// What an object opens: a linked one names no part, and neither does one
+/// whose relationship leaves the package or is not an object's.
+#[test]
+fn ole_object_without_an_embedded_part_says_so() {
+    let anchor = |row: u32| {
+        format!(
+            r#"<objectPr><anchor><from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{row}</xdr:row><xdr:rowOff>0</xdr:rowOff></from><to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>0</xdr:rowOff></to></anchor></objectPr>"#,
+            row + 3
+        )
+    };
+    let sheet = format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"><sheetData/><oleObjects><oleObject progId="Word.Document.12" link="[1]!''''" shapeId="1025">{}</oleObject><oleObject progId="Word.Document.12" shapeId="1026" r:id="rId1">{}</oleObject><oleObject progId="Word.Document.12" shapeId="1027" r:id="rId2">{}</oleObject><oleObject progId="Word.Document.12" shapeId="1028" r:id="rId3">{}</oleObject></oleObjects></worksheet>"#,
+        anchor(1),
+        anchor(5),
+        anchor(9),
+        anchor(13)
+    );
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        ("xl/worksheets/sheet1.xml", sheet.as_str()),
+        ("xl/embeddings/Microsoft_Word_Document1.docx", "the document"),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject" Target="../../../../outside.docx"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="../embeddings/Microsoft_Word_Document1.docx"/></Relationships>"#,
+        ),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let sources: Vec<_> = metadata
+        .visuals
+        .iter()
+        .map(|visual| {
+            let object = sessions
+                .ole_object(&metadata.session_id, &visual.id, out.path())
+                .unwrap();
+            let held = object.path.map(|path| std::fs::read(path).unwrap());
+            (object.source, object.part, held)
+        })
+        .collect();
+    assert_eq!(
+        sources,
+        vec![
+            ("linked", None, None),
+            ("none", None, None),
+            ("none", None, None),
+            (
+                "embedded",
+                Some("xl/embeddings/Microsoft_Word_Document1.docx".to_owned()),
+                Some(b"the document".to_vec())
+            ),
+        ]
+    );
+    assert!(
+        sessions
+            .ole_object(&metadata.session_id, "ole-9", out.path())
+            .is_err()
+    );
 }
 
 /// Phonetic ruby annotations (<rPh>) must not leak into cell text.
@@ -4496,6 +4661,75 @@ fn reports_row_and_column_default_styles() {
     assert_eq!(style_of(1), None);
 }
 
+/// An empty cell under a styled row or column has a format of its own, the
+/// default one included, so it must reach the grid or the row's/column's
+/// format shows where the file says it does not.
+#[test]
+fn keeps_valueless_cells_under_row_and_column_default_styles() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/styles.xml",
+            r#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<cellStyleXfs count="1"><xf/></cellStyleXfs>
+<cellXfs count="3"><xf numFmtId="0"/><xf applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0"/></cellXfs>
+</styleSheet>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<cols><col min="2" max="3" style="1"/></cols>
+<sheetData>
+<row r="1"><c r="A1"><v>1</v></c><c r="B1"/><c r="C1" s="2"/><c r="D1" s="2"/></row>
+<row r="3" s="1" customFormat="1"><c r="D3" s="0"/></row>
+<row r="4" s="1"><c r="D4"/></row>
+</sheetData>
+</worksheet>"#,
+        ),
+    ]);
+
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let sheet_id = metadata.sheets[0].id.clone();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 3,
+        start_column: 0,
+        end_column: 3,
+    };
+    let result = loop {
+        let result = sessions
+            .read_range(&metadata.session_id, &sheet_id, &range)
+            .unwrap();
+        if result.indexing_complete {
+            break result;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let mut kept: Vec<(usize, usize, Option<usize>)> = result
+        .cells
+        .iter()
+        .map(|cell| (cell.row, cell.column, cell.style_index))
+        .collect();
+    kept.sort();
+    assert_eq!(
+        kept,
+        vec![
+            (0, 0, Some(0)),
+            (0, 1, Some(0)),
+            (0, 2, Some(2)),
+            (2, 3, Some(0)),
+        ]
+    );
+}
+
 /// zh Excel/WPS date cells reference locale-reserved builtin numFmtIds
 /// (27-36, 50-58) that carry no formatCode in styles.xml; they used to
 /// resolve to None and render as raw date serials (e.g. 46230).
@@ -5739,4 +5973,16 @@ fn rich_run_underline_keeps_its_variant() {
     assert_eq!(runs[1].underline_style, None);
     assert!(runs[2].underline);
     assert_eq!(runs[2].underline_style, None);
+}
+
+#[test]
+fn progressive_threshold_streams_moderate_workbooks() {
+    let source = |xml_bytes| WorksheetOpenSource {
+        path: "xl/worksheets/sheet1.xml".to_owned(),
+        xml_bytes,
+    };
+    assert!(!source(4 * 1024 * 1024 - 1).should_stream());
+    assert!(source(4 * 1024 * 1024).should_stream());
+    assert!(!source(4 * 1024 * 1024).is_large());
+    assert!(source(32 * 1024 * 1024).is_large());
 }

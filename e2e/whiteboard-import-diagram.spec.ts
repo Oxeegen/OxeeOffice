@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { blankBoard } from '../apps/whiteboard/src/shared/board'
+import { onePage } from '../apps/whiteboard/tests/one-page'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('Mermaid, draw.io and Excalidraw files are imported as objects to edit', async () => {
@@ -12,7 +12,7 @@ test('Mermaid, draw.io and Excalidraw files are imported as objects to edit', as
   const drawio = join(dir, 'page.drawio')
   const scene = join(dir, 'scene.excalidraw')
   const empty = join(dir, 'empty.whiteboard')
-  await writeFile(empty, JSON.stringify(blankBoard('empty')))
+  await writeFile(empty, JSON.stringify(onePage([], 'empty')))
   await writeFile(mermaid, 'flowchart TD\n  A([Start]) --> B{Ready?}\n  B -->|Yes| C[Ship it]\n')
   await writeFile(
     drawio,
@@ -27,7 +27,16 @@ test('Mermaid, draw.io and Excalidraw files are imported as objects to edit', as
     JSON.stringify({
       type: 'excalidraw',
       elements: [
-        { id: 'r', type: 'rectangle', x: 0, y: 0, width: 160, height: 80 },
+        {
+          id: 'r',
+          type: 'rectangle',
+          x: 0,
+          y: 0,
+          width: 160,
+          height: 80,
+          backgroundColor: '#a5d8ff',
+          opacity: 40,
+        },
         {
           id: 't',
           type: 'text',
@@ -36,6 +45,7 @@ test('Mermaid, draw.io and Excalidraw files are imported as objects to edit', as
           width: 10,
           height: 10,
           text: 'Sketch',
+          fontFamily: 3,
           containerId: 'r',
         },
       ],
@@ -72,6 +82,10 @@ test('Mermaid, draw.io and Excalidraw files are imported as objects to edit', as
     await pick(scene)
     await expect(shapes).toHaveCount(9)
     await expect(board.locator('svg.canvas').getByText('Sketch')).toBeVisible()
+    // the sketch keeps the family its words are set in and how much of its fill shows
+    const sketch = board.locator('[data-shape]').filter({ hasText: 'Sketch' })
+    await expect(sketch.locator('text')).toHaveAttribute('font-family', /^"Cascadia Code"/)
+    await expect(sketch.locator('rect').first()).toHaveAttribute('fill-opacity', '0.4')
 
     // one step back takes a whole import away
     await board.keyboard.press('ControlOrMeta+z')
@@ -92,6 +106,16 @@ test('Mermaid, draw.io and Excalidraw files are imported as objects to edit', as
     await paste('just some words')
     await expect(shapes).toHaveCount(12)
     await board.keyboard.press('ControlOrMeta+z')
+    await board.keyboard.press('ControlOrMeta+z')
+    await expect(shapes).toHaveCount(8)
+
+    // a pasted class diagram is classes with their rows, joined by UML line ends
+    await paste(
+      'classDiagram\n  class Animal {\n    +String name\n    +speak() void\n  }\n  Animal <|-- Dog',
+    )
+    await expect(shapes).toHaveCount(11)
+    const animal = board.locator('[data-shape]').filter({ hasText: 'Animal' })
+    await expect(animal.locator('text')).toHaveText(['Animal', '+String name', '+speak() void'])
     await board.keyboard.press('ControlOrMeta+z')
     await expect(shapes).toHaveCount(8)
 

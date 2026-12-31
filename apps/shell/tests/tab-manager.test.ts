@@ -68,6 +68,7 @@ function makeFakeView(): FakeView {
 
 vi.mock('electron', () => ({
   BrowserWindow: class {},
+  nativeTheme: { shouldUseDarkColors: false },
   // the manual's view is constructed inline in tab-manager (createHelpView),
   // unlike the editor views which arrive through mocked module factories, so
   // the electron mock itself must construct one. Self-contained: no outside
@@ -88,6 +89,7 @@ vi.mock('electron', () => ({
     }
     setBounds = () => {}
     setVisible = () => {}
+    setBackgroundColor = () => {}
   },
 }))
 
@@ -365,6 +367,63 @@ describe('opening tabs', () => {
     expect(markDocsNewBlank).toHaveBeenCalledTimes(1)
     manager.openSheetsTab(undefined, { newBlank: true })
     expect(setSheetsNewBlank).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('new documents that have no file yet', () => {
+  const titles = (): string[] =>
+    manager
+      .list()
+      .filter((tab) => tab.id !== 'home')
+      .map((tab) => tab.title)
+
+  it('numbers the later ones of a kind, so no two tabs read the same', () => {
+    manager.openDocsTab()
+    manager.openDocsTab()
+    manager.openDocsTab()
+    expect(titles()).toEqual(['GenOffice Docs', 'GenOffice Docs 2', 'GenOffice Docs 3'])
+  })
+
+  it('counts each kind on its own', () => {
+    manager.openDocsTab()
+    manager.openSlidesTab()
+    manager.openDocsTab()
+    manager.openSlidesTab()
+    expect(titles()).toEqual(['GenOffice Docs', 'AI Slides', 'GenOffice Docs 2', 'AI Slides 2'])
+  })
+
+  it('gives a closed tab’s number to the next new document, and never one in use', () => {
+    manager.openDocsTab()
+    const second = manager.openDocsTab()
+    manager.openDocsTab()
+    manager.closeTabWithoutPrompt(second)
+    manager.openDocsTab()
+    expect(titles()).toEqual(['GenOffice Docs', 'GenOffice Docs 3', 'GenOffice Docs 2'])
+    manager.openDocsTab()
+    expect(titles().at(-1)).toBe('GenOffice Docs 4')
+  })
+
+  it('leaves a document opened from a file with the file’s name', () => {
+    manager.openDocsTab()
+    manager.openDocsTab('/tmp/report.docx')
+    manager.openDocsTab()
+    expect(titles()).toEqual(['GenOffice Docs', 'report.docx', 'GenOffice Docs 2'])
+  })
+
+  it('uses the name in the interface language when the shell supplies one', () => {
+    const localized = new TabManager(
+      shellWindow as never,
+      () => onChanged(),
+      (kind) => applyMenuFor(kind),
+      (kind) => (kind === 'docs' ? 'Unbenanntes Dokument' : 'Unbenannt'),
+    )
+    localized.openDocsTab()
+    localized.openDocsTab()
+    expect(localized.list().map((tab) => tab.title)).toEqual([
+      'GenOffice',
+      'Unbenanntes Dokument',
+      'Unbenanntes Dokument 2',
+    ])
   })
 })
 
@@ -1392,5 +1451,87 @@ describe('tab sleep (background renderers released to free memory)', () => {
     await manager.closeTab(a)
     expect(docsQueryDirty).not.toHaveBeenCalled()
     expect(manager.list().some((t) => t.id === a)).toBe(false)
+  })
+})
+
+describe('deferred reveal for dragged-in Docs files', () => {
+  it('keeps the previous view visible until the renderer reports its first paint', () => {
+    const first = manager.openDocsTab('/first.docx')
+    const firstView = lastCreatedView(createDocsView)
+    firstView.setVisible.mockClear()
+
+    const second = manager.openDocsTab('/second.docx', { deferReveal: true })
+    const secondView = lastCreatedView(createDocsView)
+    expect(manager.list().find((t) => t.id === second)).toMatchObject({
+      active: false,
+      loading: true,
+      filePath: '/second.docx',
+    })
+    // neither view was hidden/shown by activation yet: the previous one stays on screen
+    expect(firstView.setVisible).not.toHaveBeenCalledWith(false)
+    expect(secondView.setVisible).not.toHaveBeenCalledWith(true)
+
+    manager.revealReadyTab(secondView.webContents.id)
+    expect(firstView.setVisible).toHaveBeenLastCalledWith(false)
+    expect(secondView.setVisible).toHaveBeenLastCalledWith(true)
+    expect(manager.list().find((t) => t.id === second)?.loading).toBeUndefined()
+    expect(manager.list().find((t) => t.id === first)?.active).toBe(false)
+  })
+
+  it('cancels a pending reveal when the user switches away', () => {
+    const other = manager.openDocsTab('/other.docx')
+    manager.openDocsTab('/first.docx')
+    const second = manager.openDocsTab('/second.docx', { deferReveal: true })
+    const secondView = lastCreatedView(createDocsView)
+    manager.activateTab(other)
+    expect(manager.list().find((t) => t.id === second)?.loading).toBeUndefined()
+    manager.revealReadyTab(secondView.webContents.id)
+    expect(manager.list().find((t) => t.id === other)?.active).toBe(true)
+  })
+
+  it('leaves no tab loading after several files are dropped, and shows the last', () => {
+    manager.openDocsTab('/first.docx')
+    const second = manager.openDocsTab('/second.docx', { deferReveal: true })
+    const secondView = lastCreatedView(createDocsView)
+    const third = manager.openDocsTab('/third.docx', { deferReveal: true })
+    const thirdView = lastCreatedView(createDocsView)
+    expect(manager.list().find((t) => t.id === second)?.loading).toBeUndefined()
+    manager.revealReadyTab(secondView.webContents.id)
+    manager.revealReadyTab(thirdView.webContents.id)
+    expect(manager.list().some((t) => t.loading)).toBe(false)
+    expect(manager.list().find((t) => t.id === third)?.active).toBe(true)
+  })
+
+  it('still reveals the new tab after the current one is activated again', () => {
+    const first = manager.openDocsTab('/first.docx')
+    const second = manager.openDocsTab('/second.docx', { deferReveal: true })
+    const secondView = lastCreatedView(createDocsView)
+    manager.activateTab(first)
+    expect(manager.list().find((t) => t.id === second)?.loading).toBe(true)
+    manager.revealReadyTab(secondView.webContents.id)
+    const tab = manager.list().find((t) => t.id === second)
+    expect(tab?.active).toBe(true)
+    expect(tab?.loading).toBeUndefined()
+  })
+
+  it('keeps focus, resize and sleep on the document still on screen', async () => {
+    const first = manager.openDocsTab('/first.docx')
+    const firstView = lastCreatedView(createDocsView)
+    manager.openDocsTab('/second.docx', { deferReveal: true })
+    const secondView = lastCreatedView(createDocsView)
+    expect(shellWindow.contentView.addChildView).not.toHaveBeenCalledWith(secondView)
+
+    firstView.webContents.focus.mockClear()
+    firstView.setBounds.mockClear()
+    manager.focusActiveView()
+    manager.layout()
+    expect(firstView.webContents.focus).toHaveBeenCalledTimes(1)
+    expect(secondView.webContents.focus).not.toHaveBeenCalled()
+    expect(firstView.setBounds).toHaveBeenCalledTimes(1)
+    expect(await manager.sleepTab(first)).toBe(false)
+
+    manager.revealReadyTab(secondView.webContents.id)
+    expect(shellWindow.contentView.addChildView).toHaveBeenCalledWith(secondView)
+    expect(secondView.webContents.focus).toHaveBeenCalledTimes(1)
   })
 })

@@ -12,6 +12,7 @@ import {
   previewPageEls,
   sectionContentWidthPx,
 } from './preview-canvas-snapshot'
+import { flushSync } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { history } from '@tiptap/pm/history'
@@ -33,6 +34,9 @@ import {
   parseChartPartXml,
   parseDocx,
   patchChartPartXml,
+  rebuildChartPart,
+  scatterXValues,
+  buildChartWorkbookXlsxBase64,
   patchChartWorkbookXlsxBase64,
   readDocxPartBase64,
   readPageColor,
@@ -88,6 +92,7 @@ import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
 import { setSpacingControl, spacingControlOf, type SpacingControl } from './editor/cjk-punct-shrink'
+import { hfEditorOpen } from './editor/hf-editor'
 import { PERM_REGIONS_LOAD } from './editor/perm-regions'
 import { SECTION_GUARD_PASS } from './editor/section-edit-guard'
 import {
@@ -191,7 +196,13 @@ import type { PdfInternalLink } from '../shared/ipc'
 import type { SaveAsExportFormat } from '../shared/save-as-format'
 import { showToast } from './components/toast-bus'
 import { buildStandaloneHtml } from './html-export'
-import { aiPanelInitiallyOpen, shortFileError } from '@genoffice/ui'
+import { canvasColumnMode, readModeColumnFlow } from './pagination-sections'
+import {
+  aiPanelInitiallyOpen,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
+  shortFileError,
+} from '@genoffice/ui'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
 export type PendingPdfExport = {
@@ -1326,9 +1337,23 @@ async function buildDoc(
   // chart data edits patch the chart's own zip part, not the body XML
   const partXml: Record<string, string> = {}
   const partBinary: Record<string, string> = {}
-  for (const { partPath, patch } of plan.chartPatches) {
+  for (const { partPath, patch, rebuild } of plan.chartPatches) {
     const originalPart = doc.parsed.extras.chartParts[partPath]
-    if (originalPart) {
+    if (originalPart && rebuild) {
+      const read = parseChartPartXml(originalPart, partPath)
+      const built = read && rebuildChartPart(originalPart, read, rebuild)
+      if (!built) throw new Error(`chart part ${partPath} cannot be rebuilt`)
+      partXml[partPath] = built.xml
+      const wbPath = await findChartWorkbookPath(doc.parsed.internal.originalBytes, partPath)
+      if (wbPath) {
+        const { kind, categories, series } = built.chart
+        partBinary[wbPath] = await buildChartWorkbookXlsxBase64(
+          categories,
+          series,
+          kind === 'scatter' ? scatterXValues(categories) : undefined,
+        )
+      }
+    } else if (originalPart) {
       const patchedXml = patchChartPartXml(originalPart, patch)
       partXml[partPath] = patchedXml
       // Also update the embedded workbook so Word's "Edit Data" shows correct data
@@ -1573,16 +1598,25 @@ async function printedFirstPageJpeg(ctx: FileActionContext): Promise<ArrayBuffer
   }
 }
 
+/**
+ * Hands over what is being typed in place. Table cells and text boxes write it into the PM
+ * doc, but an open header or footer writes it into React state: the context has that only
+ * after a render, and the save reads the context at once.
+ */
+function commitOpenEdits(): void {
+  flushSync(() => window.dispatchEvent(new Event('ai-docs-commit-tables')))
+}
+
 /** File > Save as Template: a .dotx copy of the document as it stands; the document itself stays as it is */
 export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
   const { doc } = ctx
   if (!doc) return
   try {
-    // as a save does: the whole document, with what is being typed into a cell or text box
+    // as a save does: the whole document, with what is being typed in place
     const generation = docGeneration
     await waitForFullContent()
     if (docGeneration !== generation) return
-    window.dispatchEvent(new Event('ai-docs-commit-tables'))
+    commitOpenEdits()
     const bytes = await buildDocBytes(ctx)
     if (!bytes) return
     const template = await docxAsTemplate(bytes)
@@ -1671,6 +1705,21 @@ async function contextAfterReload(ctx: FileActionContext): Promise<FileActionCon
   return docGeneration === generation ? current : null
 }
 
+/**
+ * Whether anything outside the text changed between two contexts: a header, the margins, the
+ * answer to a comment... Such edits live in the app's state, which every context hands on.
+ */
+function editedBetween(before: FileActionContext, after: FileActionContext): boolean {
+  return Object.entries(before).some(
+    ([key, value]) =>
+      // the file name and the number of pages change by themselves
+      key !== 'doc' &&
+      key !== 'pageCount' &&
+      typeof value !== 'function' &&
+      value !== after[key as keyof FileActionContext],
+  )
+}
+
 export function noteDocumentSwapped(): void {
   pathlessDocSavedPath = null
   docGeneration++
@@ -1696,6 +1745,24 @@ export function dialogNameFor(
   current: string,
 ): string {
   return proposed ?? derived ?? current
+}
+
+let refusedSave = false
+
+/** Whether the last save to fail since the last call was refused by the file or its folder. */
+export function takeRefusedSave(): boolean {
+  const refused = refusedSave
+  refusedSave = false
+  return refused
+}
+
+/** A refused write says what to do next; any other failure keeps its code. */
+const saveFailedText = (error: unknown): string => {
+  // the last failure decides: one that was not a refusal clears an earlier one
+  refusedSave = isWriteRefused(error)
+  return refusedSave
+    ? SAVE_REFUSED_LABELS[getLang()]
+    : t('appSaveFailed', { error: shortFileError(error) })
 }
 
 export function save(
@@ -1842,8 +1909,9 @@ async function saveOnce(
     await waitForFullContent()
     // the wait ended because another document replaced this one: nothing to write
     if (docGeneration !== generation) return false
-    // flush pending in-place table cell / textbox edits into the PM doc first
-    window.dispatchEvent(new Event('ai-docs-commit-tables'))
+    commitOpenEdits()
+    const saved = await contextAfterReload(ctx)
+    if (!saved) return false
     // identity snapshot: detects edits that arrive while the save is in flight
     const fontSettingsVersion = ctx.fontSettingsVersionRef?.current
     const docSnapshot = editor.state.doc
@@ -1872,16 +1940,15 @@ async function saveOnce(
       )
       if (!result.ok) {
         console.error('[docs] save failed', result.error)
-        const detail = shortFileError(result.error ?? '')
-        ctx.setStatus(t('appSaveFailed', { error: detail }))
-        showToast(t('appSaveFailed', { error: detail }), 'error')
+        const failed = saveFailedText(result.error ?? '')
+        ctx.setStatus(failed)
+        showToast(failed, 'error')
         explicitTarget.onError?.(result.error ?? '')
         return false
       }
       savedPath = result.path!
       passwordIntentPending = result.passwordIntentPending === true
       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
-      if (!doc.filePath) pathlessDocSavedPath = savedPath
     } else if (saveAs || !savedPath) {
       // A never-saved document still called "Untitled" gets a name derived from its
       // first heading. The model is not asked here: a name the reader never saw is
@@ -1917,16 +1984,15 @@ async function saveOnce(
           exportRequest.target = { format: exportAs, path: result.path }
         } else if (result.error) {
           console.error('[docs] save failed', result.error)
-          const detail = shortFileError(result.error)
-          ctx.setStatus(t('appSaveFailed', { error: detail }))
-          if (!auto) showToast(t('appSaveFailed', { error: detail }), 'error')
+          const failed = saveFailedText(result.error)
+          ctx.setStatus(failed)
+          if (!auto) showToast(failed, 'error')
         }
         return false
       }
       savedPath = result.path!
       passwordIntentPending = result.passwordIntentPending === true
       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
-      if (!doc.filePath) pathlessDocSavedPath = savedPath
     } else {
       const result = await window.desktop.saveDocx(savedPath, buffer, auto)
       if (!result.ok) {
@@ -1934,22 +2000,31 @@ async function saveOnce(
         // deferred to a manual save) — stay dirty, no second dialog/error banner
         if (result.reason !== 'external-modified') {
           console.error('[docs] save failed', result.error)
-          const detail = shortFileError(result.error ?? '')
-          ctx.setStatus(t('appSaveFailed', { error: detail }))
-          if (!auto) showToast(t('appSaveFailed', { error: detail }), 'error')
+          const failed = saveFailedText(result.error ?? '')
+          ctx.setStatus(failed)
+          if (!auto) showToast(failed, 'error')
         }
         return false
       }
       passwordIntentPending = result.passwordIntentPending === true
       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
     }
+    // not for a document that was opened in the meantime: it has a file of its own to get
+    if (!doc.filePath && docGeneration === generation) pathlessDocSavedPath = savedPath
     // parse before the identity check: a document opened during this await must not be rewritten
     const reparsed = await parseDocxOffThread(fullBytes ?? bytes)
+    const live = await contextAfterReload(ctx)
     if (
       editor.state.doc !== docSnapshot ||
       passwordIntentPending ||
-      ctx.fontSettingsVersionRef?.current !== fontSettingsVersion
+      ctx.fontSettingsVersionRef?.current !== fontSettingsVersion ||
+      !live ||
+      editedBetween(saved, live) ||
+      // a header or footer opened during the save hands its text over only after a pause
+      hfEditorOpen()
     ) {
+      // the window shows another document by now, which keeps its own path and state
+      if (docGeneration !== generation) return true
       // The user kept editing, opened another document or chose another
       // password after the main process captured this save. Keep the live state
       // dirty; replacing it with the saved snapshot or marking it clean would
@@ -2174,9 +2249,9 @@ async function saveOnce(
       else ctx.setDoc((prev) => (prev ? { ...prev, parsed: to } : prev))
     }
     console.error('[docs] save failed', err)
-    const detail = shortFileError(err)
-    ctx.setStatus(t('appSaveFailed', { error: detail }))
-    if (!auto) showToast(t('appSaveFailed', { error: detail }), 'error')
+    const failed = saveFailedText(err)
+    ctx.setStatus(failed)
+    if (!auto) showToast(failed, 'error')
     return false
   } finally {
     ctx.saveInFlightRef.current = false
@@ -2575,10 +2650,13 @@ export async function exportHtml(ctx: FileActionContext, outPath?: string): Prom
   ctx.setStatus(t('appExportingHtml'))
   const root = editor.view.dom as HTMLElement
   const textWidthPx = sectionContentWidthPx(root)
+  const flow = readModeColumnFlow(ctx.sections)
   const html = buildStandaloneHtml(root, {
     title: doc.fileName.replace(/\.docx$/i, ''),
     lang: getLang(),
     textWidthPx: Number.isFinite(textWidthPx) ? textWidthPx : root.clientWidth,
+    paintedColumns: canvasColumnMode(ctx.sections) !== 'none',
+    columns: flow ? { count: flow.cols, gapPx: flow.gapPx } : null,
   })
   const result = await window.desktop.exportHtml(doc.fileName, html, outPath)
   ctx.setStatus(
@@ -2597,7 +2675,10 @@ export async function exportMarkdown(ctx: FileActionContext, outPath?: string): 
   if (!doc || !editor) return false
   await waitForFullContent()
   ctx.setStatus(t('appExportingMarkdown'))
-  const { markdown, images } = documentToMarkdown(editor)
+  const { markdown, images } = documentToMarkdown(editor, {
+    footnote: ctx.footnotes,
+    endnote: ctx.endnotes,
+  })
   const result = await window.desktop.exportMarkdown(doc.fileName, markdown, images, outPath)
   const dropped = result.imagesDropped ?? 0
   ctx.setStatus(
